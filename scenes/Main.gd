@@ -7,7 +7,9 @@ extends Control
 @onready var map_ed: MapEditor = %MapEditor
 @onready var pal_ed: PaletteEditor = %PaletteEditor
 @onready var status_label: Label = %StatusLabel
-@onready var right_panel: VBoxContainer = %Right
+@onready var right_panel: TabContainer = %Right
+@onready var code_tab: Control = %Code
+@onready var code_status: RichTextLabel = %CodeStatus
 @onready var fullscreen_btn: Button = %FullscreenBtn
 @onready var title_label: Label = %Title
 @onready var hint_label: Label = %Hint
@@ -22,6 +24,9 @@ var map_store: B4MapStore
 var gm: B4Gm
 var cart: B4Cart
 
+## A test sets this to false before it adds the scene, so a headless run
+## does not go into proof mode (which writes a PNG and quits).
+var auto_proof: bool = true
 var proof_mode: bool = false
 var screenshot_mode: bool = false
 var proof_frames_left: int = 0
@@ -30,6 +35,14 @@ var _cart_path: String = ""
 var _play_fullscreen: bool = false
 ## True after we successfully asked the browser for Fullscreen API (web only).
 var _js_fs_requested: bool = false
+## First part of the status line: "loaded <path>", "run buffer" or "asm error ...".
+var _status_head: String = ""
+## Assembler warnings of the last load / run ("line N: message").
+var _asm_warnings: PackedStringArray = PackedStringArray()
+
+## Most stack cells and warnings that the Code tab status shows.
+const STATUS_STACK_CELLS := 8
+const STATUS_WARNINGS := 20
 
 const CART_PATH := "res://carts/giraffe.b4"
 const PROOF_PNG := "/workspace/b4-godot-dig/giraffe-frame.png"
@@ -37,7 +50,7 @@ const HELLO_CART := "res://carts/hello.b4"
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	proof_mode = "proof" in args or DisplayServer.get_name() == "headless"
+	proof_mode = "proof" in args or (auto_proof and DisplayServer.get_name() == "headless")
 	screenshot_mode = "screenshot" in args
 	_cart_path = CART_PATH
 	for a in args:
@@ -73,6 +86,7 @@ func _ready() -> void:
 	# Code editor unused in headless proof (no need to focus / type).
 	if code_edit and proof_mode:
 		code_edit.editable = false
+	right_panel.tab_changed.connect(_on_tab_changed)
 
 	_load_and_boot(_cart_path)
 
@@ -107,19 +121,7 @@ func _load_and_boot(path: String) -> void:
 	if code_edit:
 		code_edit.text = cart.code_text
 	# Assemble + boot Forth (:I / :U / :R then 'p gm)
-	var err := cart.run_code(vm)
-	if not err.is_empty():
-		vm.clear()
-		gm.stop()
-		status_label.text = "asm error: %s" % err
-		print(status_label.text)
-		_refresh_canvas()
-		return
-	status_label.text = "loaded %s | U=%d R=%d I=%d anim=%s" % [
-		path, vm._gr("U"), vm._gr("R"), vm._gr("I"), str(gm.animating)
-	]
-	print(status_label.text)
-	_refresh_canvas()
+	_run_cart_code("loaded %s" % path)
 
 ## Re-assemble from the in-memory TextEdit buffer (not disk). Keeps live gfx/map/palette.
 func _reboot_from_buffer() -> void:
@@ -130,20 +132,74 @@ func _reboot_from_buffer() -> void:
 	vm.clear()
 	gm.stop()
 	# Keep existing sprite/map/palette stores (pencil editors stay authoritative).
+	_run_cart_code("run buffer")
+
+## Assemble + boot cart.code_text, then show the result in both status lines.
+## `ok_head` is the first part of the status when the assembler has no error.
+func _run_cart_code(ok_head: String) -> void:
 	var err := cart.run_code(vm)
-	if not err.is_empty():
+	_asm_warnings = B4Asm.warnings()
+	if err.is_empty():
+		_status_head = ok_head
+	else:
 		# Don't leave VM half-booted after a failed assemble.
 		vm.clear()
 		gm.stop()
-		status_label.text = "asm error: %s" % err
-		print(status_label.text)
-		_refresh_canvas()
-		return
-	status_label.text = "run buffer | U=%d R=%d I=%d anim=%s" % [
+		_status_head = "asm error (line %d): %s" % [B4Asm.error_line(), err]
+	_update_status()
+	print(status_label.text)
+	for w in _asm_warnings:
+		print("asm warning: ", w)
+	_refresh_canvas()
+
+func _registers_text() -> String:
+	return "U=%d R=%d I=%d anim=%s" % [
 		vm._gr("U"), vm._gr("R"), vm._gr("I"), str(gm.animating)
 	]
-	print(status_label.text)
-	_refresh_canvas()
+
+## Data stack, top cell last: "stack(3): 1 2 FF". Only the top cells are shown.
+func _stack_text() -> String:
+	var n: int = vm.ds.size()
+	var cells: PackedStringArray = PackedStringArray()
+	for i in range(maxi(0, n - STATUS_STACK_CELLS), n):
+		cells.append("%X" % (int(vm.ds[i]) & 0xFFFFFFFF))
+	var lead := ".. " if n > STATUS_STACK_CELLS else ""
+	return "stack(%d): %s%s" % [n, lead, " ".join(cells)]
+
+## Full status for the Code tab: result, registers, stack, assembler warnings.
+func _code_status_text() -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append(_status_head)
+	lines.append(_registers_text())
+	lines.append(_stack_text())
+	if _asm_warnings.is_empty():
+		lines.append("no asm warnings")
+	else:
+		lines.append("asm warnings: %d" % _asm_warnings.size())
+		for i in range(mini(_asm_warnings.size(), STATUS_WARNINGS)):
+			lines.append(_asm_warnings[i])
+		if _asm_warnings.size() > STATUS_WARNINGS:
+			lines.append(".. and %d more" % (_asm_warnings.size() - STATUS_WARNINGS))
+	return "\n".join(lines)
+
+## Write the short status (left column) and the full status (Code tab).
+## The text is set only when it changes, so this is safe to call each frame.
+func _update_status() -> void:
+	var short_text := "%s | %s" % [_status_head, _registers_text()]
+	if not _asm_warnings.is_empty():
+		short_text += " | warnings=%d" % _asm_warnings.size()
+	if status_label.text != short_text:
+		status_label.text = short_text
+	var full_text := _code_status_text()
+	if code_status.text != full_text:
+		code_status.text = full_text
+
+## The Code tab opens with the caret in the buffer, so no extra click is necessary.
+func _on_tab_changed(tab: int) -> void:
+	if proof_mode or code_edit == null:
+		return
+	if right_panel.get_tab_control(tab) == code_tab:
+		code_edit.grab_focus()
 
 func _code_editor_focused() -> bool:
 	if code_edit == null:
@@ -158,6 +214,9 @@ func _process(delta: float) -> void:
 	gm.tick_delta(delta)
 	if canvas.dirty:
 		_refresh_canvas()
+	# Stack / U R I / anim change while the cart runs: keep the status current.
+	if not proof_mode and cart != null:
+		_update_status()
 	# If the user left browser fullscreen via Esc, drop playable fullscreen too.
 	if _play_fullscreen and _js_fs_requested and OS.has_feature("web") and not proof_mode:
 		if not _js_is_fullscreen():

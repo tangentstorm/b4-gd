@@ -9,19 +9,40 @@ const REGS := "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
 static var _labels: Dictionary = {} # name -> address
 static var _asm_stack: Array = [] # compile-time hop slots
 static var _first_error: String = ""
+static var _error_line: int = 0 # source line of _first_error (1-based), 0 = none
+static var _warnings: PackedStringArray = PackedStringArray() # "line N: msg"
+static var _line_no: int = 0 # source line that run() handles now (1-based)
 
 static func _err(msg: String) -> void:
 	push_error(msg)
 	if _first_error.is_empty():
 		_first_error = msg
+		_error_line = _line_no
+
+## A warning does not stop the run. The host reads the list with warnings().
+static func _warn(msg: String) -> void:
+	push_warning(msg)
+	_warnings.append("line %d: %s" % [_line_no, msg])
+
+## Warnings of the last run(), in source order. Each is "line N: message".
+static func warnings() -> PackedStringArray:
+	return _warnings.duplicate()
+
+## Source line (1-based) of the error that the last run() returned. 0 = no error.
+static func error_line() -> int:
+	return _error_line
 
 ## Assemble source into vm. Returns "" on success, or first assembler error.
 static func run(vm: B4VM, source: String) -> String:
 	_labels.clear()
 	_asm_stack.clear()
 	_first_error = ""
+	_error_line = 0
+	_warnings = PackedStringArray()
+	_line_no = 0
 	var state := 0 # 0=IMM 1=ASM
 	for raw_line in source.split("\n"):
+		_line_no += 1
 		var line := raw_line
 		var hash_i := line.find("#")
 		if hash_i >= 0:
@@ -72,7 +93,7 @@ static func _run_named(vm: B4VM, tok: String) -> void:
 		fn2.call()
 		return
 	if not vm.run_op(tok):
-		push_warning("B4Asm: run_op failed for '%s'" % tok)
+		_warn("B4Asm: run_op failed for '%s'" % tok)
 
 static func _emit(vm: B4VM, tok: String) -> void:
 	var b := vm.asm_tok(tok)
@@ -159,7 +180,7 @@ static func _macro(vm: B4VM, tok: String) -> void:
 			var dist2 := vm.here() - slot_d
 			vm.ram[slot_d] = (dist2 + 1) & 0xFF
 		_:
-			push_warning("B4Asm: unknown macro '%s'" % tok)
+			_warn("B4Asm: unknown macro '%s'" % tok)
 
 static func _handle(vm: B4VM, tok: String, state: int) -> int:
 	var t := tok[0] if tok.length() > 0 else ""
@@ -170,7 +191,7 @@ static func _handle(vm: B4VM, tok: String, state: int) -> int:
 		if state == 1:
 			_macro(vm, tok)
 		else:
-			push_warning("B4Asm: macro %s outside ASM" % tok)
+			_warn("B4Asm: macro %s outside ASM" % tok)
 		return state
 	# :R / :name — enter ASM; bind register or label
 	if t == ":":
@@ -211,7 +232,7 @@ static func _handle(vm: B4VM, tok: String, state: int) -> int:
 			else:
 				vm.dput(v)
 		else:
-			push_warning("B4Asm: bad $ literal %s" % tok)
+			_warn("B4Asm: bad $ literal %s" % tok)
 		return state
 	# register ops
 	if _is_reg_op(tok):
@@ -257,5 +278,5 @@ static func _handle(vm: B4VM, tok: String, state: int) -> int:
 		else:
 			vm.dput(v2)
 		return state
-	push_warning("B4Asm: unknown token '%s'" % tok)
+	_warn("B4Asm: unknown token '%s'" % tok)
 	return state
