@@ -48,15 +48,22 @@ func _on_screen(c: Control) -> bool:
 
 func _test_asm_warnings() -> void:
 	var vm = B4VMScript.new()
-	var err: String = B4AsmScript.run(vm, "# comment\nzzz\n01 02\n\nqqq")
-	_check(err == "", "asm: unknown tokens are not a hard error")
+	# `tm` and `ex` are known ops, but this VM has no device for them: each
+	# one is a warning, not a hard error.
+	var err: String = B4AsmScript.run(vm, "# comment\ntm\n01 02\n\nex")
+	_check(err == "", "asm: an op that cannot run is not a hard error (got '%s')" % err)
 	var w: PackedStringArray = B4AsmScript.warnings()
 	_check(w.size() == 2, "asm: 2 warnings collected (got %d)" % w.size())
-	_check(w.size() == 2 and w[0] == "line 2: B4Asm: unknown token 'zzz'",
+	_check(w.size() == 2 and w[0] == "line 2: B4Asm: run_op failed for 'tm'",
 		"asm: warning 1 names line 2 and the token")
-	_check(w.size() == 2 and w[1] == "line 5: B4Asm: unknown token 'qqq'",
+	_check(w.size() == 2 and w[1] == "line 5: B4Asm: run_op failed for 'ex'",
 		"asm: warning 2 names line 5 and the token")
 	_check(B4AsmScript.error_line() == 0, "asm: error_line is 0 without an error")
+	# An unknown token is a hard error (main made it one). It keeps its line.
+	vm.clear()
+	err = B4AsmScript.run(vm, "01\nzzz\n02")
+	_check(err == "B4Asm: unknown token 'zzz'" and B4AsmScript.error_line() == 2,
+		"asm: unknown token is a hard error with its line (got '%s' line %d)" % [err, B4AsmScript.error_line()])
 	vm.clear()
 	err = B4AsmScript.run(vm, "01\n02")
 	_check(err == "" and B4AsmScript.warnings().is_empty(),
@@ -173,15 +180,23 @@ func _run() -> void:
 		"status: a deep stack shows only the top 8 cells (got '%s')" % main._stack_text())
 
 	# --- rule: assembler warnings are surfaced -----------------------------
-	code_edit.text = "# test buffer\n01 02\nbogus-word\n"
+	code_edit.text = "# test buffer\n01 02\ntm\n"
 	run_btn.pressed.emit()
 	await _frames(2)
 	st = code_status.text
 	_check(st.begins_with("run buffer"), "Run button assembles the buffer (got '%s')" % st.get_slice("\n", 0))
-	_check(st.contains("asm warnings: 1") and st.contains("line 3: B4Asm: unknown token 'bogus-word'"),
+	_check(st.contains("asm warnings: 1") and st.contains("line 3: B4Asm: run_op failed for 'tm'"),
 		"status: warning with line and token is shown")
 	_check(st.contains("stack(2): 1 2"), "status: stack after run is '1 2' (got '%s')" % st.get_slice("\n", 2))
 	_check(status_label.text.contains("warnings=1"), "left status counts the warnings")
+
+	# --- rule: an unknown token is an asm error with its line ---------------
+	code_edit.text = "01 02\nbogus-word\n"
+	run_btn.pressed.emit()
+	await _frames(2)
+	st = code_status.text
+	_check(st.begins_with("asm error (line 2): B4Asm: unknown token 'bogus-word'"),
+		"Run: unknown token is shown as an asm error (got '%s')" % st.get_slice("\n", 0))
 
 	# --- rule: assembler errors are surfaced, VM is cleared ----------------
 	code_edit.text = "01\n:R .t rt ;\n"

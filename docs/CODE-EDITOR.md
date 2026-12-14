@@ -15,7 +15,7 @@ Smallest useful `__code__` editor: a `TextEdit` on the **Code** tab of the right
 
 ## Layout (b4-gd #8)
 
-The viewport is 960×640. The old right column stacked palette, sprites, map and code (about 1000px), so the code editor was below the fold. The right column is now a `TabContainer` (`%Right`) with the tabs **Palette / Sprites / Map / Code**. The 320×200 play canvas stays on the left at 640×400.
+The design size of this scene is 960×640. The project viewport is 1280×720 (the TermGrid scenes need it), so `Main.gd` sets `content_scale_size` to 960×640 in `_ready`. The old right column stacked palette, sprites, map and code (about 1000px), so the code editor was below the fold. The right column is now a `TabContainer` (`%Right`) with the tabs **Palette / Sprites / Map / Code**. The 320×200 play canvas stays on the left at 640×400.
 
 The **Code** tab is full-height and has, from top to bottom:
 
@@ -49,7 +49,7 @@ It prints `ok:` / `FAIL:` lines, then `proof: PASS` or `proof: FAIL` (exit code 
 ## Caveats
 
 - **`;` ends IMM word definitions** in `B4Asm`. Breaking `;` before the boot tail `^I 'p gm` will fail assemble or skip `gm` start. UI hint reminds this.
-- Assembler **warnings** (e.g. unknown token) do not stop the run. `B4Asm.warnings()` returns them with their source line, and the Code tab status line shows them. Only hard `_err` / `push_error` paths stop the run.
+- Assembler **warnings** (e.g. `tm` on a VM with no terminal device) do not stop the run. An unknown token is a hard error, and the status line shows its line. `B4Asm.warnings()` returns them with their source line, and the Code tab status line shows them. Only hard `_err` / `push_error` paths stop the run.
 - No syntax highlight, REPL, multi-file, or download/save in v1.
 
 ## Files

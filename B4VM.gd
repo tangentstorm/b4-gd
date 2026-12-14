@@ -3,18 +3,21 @@ class_name B4VM
 
 ## b4 VM — extended for gm / game loop while keeping cli.gd ops working.
 
-var ds = PackedInt32Array() # data stack
-var cs = PackedInt32Array() # call stack
+var ds: Array[int] = [] # data stack (64-bit Godot ints; PackedInt32Array wrapped FFFFFFFF to -1)
+var cs: Array[int] = [] # call stack
 var ram = PackedByteArray() # ram
 var ip = 0x100
 var vw = 4 # value width in bytes
 var st = 1 # run state (1=running, 0=halted)
 var dbg = 0
+var max_steps := 100000 ## imrun step guard (raise for long-running words)
+var guard_hit := false ## true if the last imrun stopped at max_steps
 
 ## Custom ops registered via add_op (byte -> {name, fn})
 var _custom_ops: Dictionary = {} # int -> Callable
 var _custom_names: Dictionary = {} # String -> int
 var _custom_bytes: Dictionary = {} # int -> String
+var _dis_cache: Dictionary = {} ## opcode byte -> op name, for step()
 
 const REGS = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
 const RAM_SIZE = 65536
@@ -37,6 +40,7 @@ const OP_C2 = 0xF6
 const OP_N1 = 0xF7
 const OP_C4 = 0xF8
 const OP_GM = 0xA0
+const OP_TM = 0xBE  # terminal device (TermGrid / uhw_vt)
 const OP_LS = 0x9C  # load signed byte (immeiate)
 
 var opk = Op.keys()
@@ -69,7 +73,7 @@ func here() -> int:
 func set_here(a: int) -> void:
 	_sr("_", a)
 
-func pop(ia: PackedInt32Array) -> int:
+func pop(ia: Array) -> int:
 	if ia.size() == 0:
 		printerr("stack underflow")
 		return 0
@@ -78,14 +82,14 @@ func pop(ia: PackedInt32Array) -> int:
 		ia.resize(ia.size() - 1)
 		return res
 
-func tos(ia: PackedInt32Array) -> int:
+func tos(ia: Array) -> int:
 	if ia.size() == 0:
 		printerr("stack underflow")
 		return 0
 	else:
 		return ia[ia.size() - 1]
 
-func nos(ia: PackedInt32Array) -> int:
+func nos(ia: Array) -> int:
 	if ia.size() < 2:
 		printerr("stack underflow")
 		return 0
@@ -122,9 +126,12 @@ func _go(a):
 	ip = maxi(0x100, a) - 1
 
 func _i8(a) -> int:
+	# signed byte (two's complement, like JS b4 `(ram[a]<<24)>>24`).
+	# Was -(r & 0x7F) - 1, which sent every backward hop (.o / nx) to the
+	# wrong address: $FF meant -128 instead of -1.
 	var r = ram[a]
 	if r >= 0x80:
-		r = -(r & 0x7F) - 1
+		r -= 0x100
 	return r
 
 func _hop(): _go(ip + _i8(ip + 1))
@@ -161,6 +168,8 @@ func asm_tok(s: String) -> int:
 		return OP_C4
 	if s == "gm":
 		return OP_GM
+	if s == "tm":
+		return OP_TM
 	if s == "ls":
 		return OP_LS
 	# register-form ops: ^A @A !A +A
@@ -349,8 +358,11 @@ func step() -> bool:
 		fn.call()
 		ip += 1
 		return true
-	# Named / enum ops via string dispatch
-	var op = dis(opb)
+	# Named / enum ops via string dispatch (dis() scans the enum; cache it)
+	var op = _dis_cache.get(opb, "")
+	if op == "":
+		op = dis(opb)
+		_dis_cache[opb] = op
 	if not run_op(op):
 		print("step: unknown op [", op, "=", opb, "] at ram[", ip, "]")
 		return false
@@ -367,10 +379,13 @@ func imrun(a: int) -> void:
 	cput(0)
 	ip = a
 	var guard = 0
-	while st and not dbg and guard < 100000:
+	guard_hit = false
+	while st and not dbg and guard < max_steps:
 		if not step():
 			break
 		guard += 1
+	if st and not dbg and guard >= max_steps:
+		guard_hit = true
 	if not dbg:
 		ip = cpop()
 

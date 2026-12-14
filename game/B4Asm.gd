@@ -28,6 +28,10 @@ static func _warn(msg: String) -> void:
 static func warnings() -> PackedStringArray:
 	return _warnings.duplicate()
 
+## Address of a :name label from the last run(), or -1.
+static func label(name: String) -> int:
+	return int(_labels.get(name, -1))
+
 ## Source line (1-based) of the error that the last run() returned. 0 = no error.
 static func error_line() -> int:
 	return _error_line
@@ -74,7 +78,7 @@ static func _is_reg_op(tok: String) -> bool:
 	return tok.length() == 2 and tok[0] in "^@!+`" and REGS.contains(tok[1])
 
 static func _is_named_op(vm: B4VM, tok: String) -> bool:
-	if tok in ["..", "c0", "c1", "c2", "n1", "c4", "gm", "ls"]:
+	if tok in ["..", "c0", "c1", "c2", "n1", "c4", "gm", "tm", "ss", "ls"]:
 		return true
 	if vm._custom_names.has(tok):
 		return true
@@ -180,7 +184,7 @@ static func _macro(vm: B4VM, tok: String) -> void:
 			var dist2 := vm.here() - slot_d
 			vm.ram[slot_d] = (dist2 + 1) & 0xFF
 		_:
-			_warn("B4Asm: unknown macro '%s'" % tok)
+			_err("B4Asm: unknown macro '%s'" % tok)
 
 static func _handle(vm: B4VM, tok: String, state: int) -> int:
 	var t := tok[0] if tok.length() > 0 else ""
@@ -191,7 +195,7 @@ static func _handle(vm: B4VM, tok: String, state: int) -> int:
 		if state == 1:
 			_macro(vm, tok)
 		else:
-			_warn("B4Asm: macro %s outside ASM" % tok)
+			_err("B4Asm: macro %s outside ASM" % tok)
 		return state
 	# :R / :name — enter ASM; bind register or label
 	if t == ":":
@@ -232,7 +236,7 @@ static func _handle(vm: B4VM, tok: String, state: int) -> int:
 			else:
 				vm.dput(v)
 		else:
-			_warn("B4Asm: bad $ literal %s" % tok)
+			_err("B4Asm: bad $ literal %s" % tok)
 		return state
 	# register ops
 	if _is_reg_op(tok):
@@ -278,5 +282,7 @@ static func _handle(vm: B4VM, tok: String, state: int) -> int:
 		else:
 			vm.dput(v2)
 		return state
-	_warn("B4Asm: unknown token '%s'" % tok)
+	# An unknown token used to be a warning and assembled to nothing, so a typo
+	# or a forward reference to a later label silently dropped code.
+	_err("B4Asm: unknown token '%s'" % tok)
 	return state

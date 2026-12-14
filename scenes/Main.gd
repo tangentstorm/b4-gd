@@ -16,6 +16,9 @@ extends Control
 @onready var code_edit: TextEdit = %CodeEdit
 @onready var run_btn: Button = %RunBtn
 
+## Design size of this scene. The layout and the fonts are made for it.
+const DESIGN_SIZE := Vector2i(960, 640)
+
 var vm: B4VM
 var canvas: B4Canvas
 var palette: B4Palette
@@ -49,6 +52,9 @@ const PROOF_PNG := "/workspace/b4-godot-dig/giraffe-frame.png"
 const HELLO_CART := "res://carts/hello.b4"
 
 func _ready() -> void:
+	# The project viewport is 1280x720 for the TermGrid scenes. This scene is
+	# laid out for 960x640, so it sets its own design size.
+	get_window().content_scale_size = DESIGN_SIZE
 	var args := OS.get_cmdline_user_args()
 	proof_mode = "proof" in args or (auto_proof and DisplayServer.get_name() == "headless")
 	screenshot_mode = "screenshot" in args
