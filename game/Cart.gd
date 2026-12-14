@@ -29,6 +29,33 @@ static func file_name(cart_name: String) -> String:
 	var n := cart_name.strip_edges().validate_filename()
 	return (n if not n.is_empty() else "cart") + EXT
 
+## Write `text` to `path` and make sure that all of it is in the file.
+## An open that is OK does not mean that the write is OK (disk full, quota).
+## So: check the result of the write and of the flush, then read the file back.
+## Returns OK only when the file has exactly `text`.
+static func write_text(path: String, text: String) -> Error:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	var data := text.to_utf8_buffer()
+	var stored := f.store_buffer(data)
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	if not stored:
+		return err if err != OK else ERR_FILE_CANT_WRITE
+	if err != OK:
+		return err
+	return verify_text(path, text)
+
+## OK only when the file at `path` has exactly `text` (no cut, not empty).
+static func verify_text(path: String, text: String) -> Error:
+	if not FileAccess.file_exists(path):
+		return ERR_FILE_CANT_WRITE
+	if FileAccess.get_file_as_bytes(path) != text.to_utf8_buffer():
+		return ERR_FILE_CANT_WRITE
+	return OK
+
 static func load_file(path: String) -> B4Cart:
 	var cart := B4Cart.new()
 	var f := FileAccess.open(path, FileAccess.READ)

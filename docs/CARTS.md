@@ -22,7 +22,7 @@ The pencil editors and the code buffer stay authoritative in memory. Only Save m
 | Platform | What Save does |
 |----------|----------------|
 | Web | The browser downloads `<cart>.b4` (`JavaScriptBridge.download_buffer`). The page has no disk cart: the packed cart does not change, and a reload does not show the download. |
-| Native | A file dialog, then a write to the path that you select (`Main.save_cart_to`). `.b4` is added if the name has no extension. |
+| Native | A file dialog, then a write to the path that you select (`Main.save_cart_to`). `.b4` is added if the name has no extension. Save checks the write and reads the file back: a cut or empty file is a `save error`, not `saved`. |
 
 The status line shows the result: `download giraffe.b4 (N bytes) ...`, `saved <path> (N bytes)` or `save error: ...`.
 

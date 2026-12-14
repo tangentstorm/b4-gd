@@ -364,15 +364,13 @@ func save_cart() -> void:
 func save_cart_to(path: String) -> Error:
 	if not path.ends_with(B4Cart.EXT):
 		path += B4Cart.EXT
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		var err := FileAccess.get_open_error()
+	var text := cart_text()
+	var err := B4Cart.write_text(path, text)
+	if err != OK:
+		# Do not name the file as saved: it can be empty or cut.
 		status_label.text = "save error: cannot write %s (%s)" % [path, error_string(err)]
 		print(status_label.text)
 		return err
-	var text := cart_text()
-	f.store_string(text)
-	f.close()
 	last_saved = path
 	status_label.text = "saved %s (%d bytes)" % [path, text.to_utf8_buffer().size()]
 	print(status_label.text)

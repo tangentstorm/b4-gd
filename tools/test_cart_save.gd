@@ -233,6 +233,24 @@ func _run() -> void:
 		"save: a write error is reported, not hidden (%s)" % status.text)
 	_check(B4Cart.file_name(main._cart_name) == "hello.b4", "save: the offered file name is hello.b4")
 
+	# --- rule: a write that fails after an open that is OK is an error --------
+	# A test cannot make the disk full. So it checks the read-back step with a
+	# file that has only a part of the text (a cut write), and an empty file.
+	_check(main.last_saved == _tmp.path_join("noext.b4"), "save: a failed save does not change last_saved")
+	var cut := _tmp.path_join("cut.b4")
+	var cf := FileAccess.open(cut, FileAccess.WRITE)
+	cf.store_string(edited.substr(0, 100))
+	cf.close()
+	_check(B4Cart.verify_text(cut, edited) != OK, "verify_text: a cut file is not OK")
+	cf = FileAccess.open(cut, FileAccess.WRITE)
+	cf.close()
+	_check(B4Cart.verify_text(cut, edited) != OK, "verify_text: an empty file is not OK")
+	_check(B4Cart.verify_text(_tmp.path_join("none.b4"), edited) != OK, "verify_text: no file is not OK")
+	_check(B4Cart.verify_text(out_path, edited) == OK, "verify_text: the whole text is OK")
+	var wt := _tmp.path_join("wt.b4")
+	_check(B4Cart.write_text(wt, "a\nb") == OK and _read(wt) == "a\nb", "write_text: OK only with the whole text in the file")
+	_check(B4Cart.write_text(_tmp.path_join("no-such-dir/y.b4"), "a") != OK, "write_text: open error is returned")
+
 	# --- rule: a switch does not lose the edits of the cart that was left ----
 	pick.select(0)
 	pick.item_selected.emit(0)
