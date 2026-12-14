@@ -98,6 +98,18 @@ func tick_delta(delta: float) -> void:
 		_accum -= FRAME_SEC
 		_do_frame()
 
+## Mouse state from the host: canvas pixel and the mask of the held buttons
+## (bit 0 left, bit 1 right, bit 2 middle).
+func set_mouse(x: int, y: int, buttons: int) -> void:
+	mouse_x = x
+	mouse_y = y
+	mouse_buttons = buttons & 0x3F
+
+## Wheel steps since the last frame (+1 up, -1 down). Register W holds the sum
+## as a 6-bit two's complement field, so the sum stays in -32..31.
+func add_wheel(steps: int) -> void:
+	mouse_wheel = clampi(mouse_wheel + steps, -32, 31)
+
 func force_frames(n: int) -> void:
 	## Headless: run n frames regardless of animating flag.
 	for i in range(n):

@@ -252,12 +252,41 @@ func _typing_text() -> bool:
 	var fo := get_viewport().gui_get_focus_owner()
 	return fo != null and fo.is_visible_in_tree() and (fo is TextEdit or fo is LineEdit)
 
-## A click on the play canvas gives the keys back to the game.
+## Input on the play canvas. A click gives the keys back to the game.
+## Motion, buttons and the wheel go to the game device (`'m gm`, register W).
 func _on_canvas_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventMouse):
+		return
+	var p := canvas_point(event.position)
+	gm.set_mouse(p.x, p.y, event.button_mask & 7)
 	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			gm.add_wheel(1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			gm.add_wheel(-1)
 		var fo := get_viewport().gui_get_focus_owner()
 		if fo != null:
 			fo.release_focus()
+
+## The rectangle of the 320x200 image inside CanvasRect (local coordinates).
+## CanvasRect keeps the aspect ratio and centers the image, so there can be
+## empty bands at the sides or at the top and bottom.
+func canvas_image_rect() -> Rect2:
+	var tex := Vector2(canvas.image.get_size())
+	var box := canvas_rect.size
+	var k: float = min(box.x / tex.x, box.y / tex.y)
+	if k <= 0.0:
+		return Rect2(Vector2.ZERO, tex)
+	var size := tex * k
+	return Rect2((box - size) / 2.0, size)
+
+## A CanvasRect local position as a canvas pixel. A position outside the image
+## (an empty band, or a drag that left the control) gives the nearest pixel.
+func canvas_point(local: Vector2) -> Vector2i:
+	var r := canvas_image_rect()
+	var tex := canvas.image.get_size()
+	var q := (local - r.position) / r.size * Vector2(tex)
+	return Vector2i(clampi(floori(q.x), 0, tex.x - 1), clampi(floori(q.y), 0, tex.y - 1))
 
 func _update_keys() -> void:
 	# Input.is_key_pressed() is global: it does not know that a TextEdit used

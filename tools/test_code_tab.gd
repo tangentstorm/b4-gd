@@ -230,6 +230,7 @@ func _run() -> void:
 
 	await _test_editors(main, right)
 	await _test_keys(main, right)
+	await _test_mouse(main)
 
 	main.queue_free()
 	await _frames(2)
@@ -396,6 +397,104 @@ func _test_keys(main, right: TabContainer) -> void:
 	await _frames(2)
 	_check(not main._typing_text() and main.gm.key_bits == 2, "keys: game input works in play fullscreen")
 	_key(KEY_D, false)
+	main._set_play_fullscreen(false)
+	await _frames(3)
+
+
+func _mouse_motion(c: Control, pos: Vector2, mask: int = 0) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	ev.button_mask = mask
+	c.gui_input.emit(ev)
+
+
+func _mouse_button(c: Control, pos: Vector2, button: int, pressed: bool, mask: int) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = pressed
+	ev.position = pos
+	ev.button_mask = mask
+	c.gui_input.emit(ev)
+
+
+## Rule: mouse input on the play canvas goes to the game device, in 320x200
+## canvas pixels.
+func _test_mouse(main) -> void:
+	var canvas_rect: Control = main.get_node("%CanvasRect")
+	var gm = main.gm
+	for mode in ["editor", "fullscreen"]:
+		main._set_play_fullscreen(mode == "fullscreen")
+		await _frames(3)
+		var r: Rect2 = main.canvas_image_rect()
+		var box := Rect2(Vector2.ZERO, canvas_rect.size)
+		_check(box.grow(0.01).encloses(r) and is_equal_approx(r.size.x / r.size.y, 1.6),
+			"mouse %s: the image rect is inside the canvas control with aspect 320:200 (%s in %s)" % [mode, str(r), str(box)])
+		_check(is_equal_approx(r.size.x, box.size.x) or is_equal_approx(r.size.y, box.size.y),
+			"mouse %s: the image fills the control in one direction" % mode)
+		# motion: center, corners, each pixel column and row
+		_mouse_motion(canvas_rect, r.get_center())
+		_check(gm.mouse_x == 160 and gm.mouse_y == 100, "mouse %s: center is 160,100 (got %d,%d)" % [mode, gm.mouse_x, gm.mouse_y])
+		_mouse_motion(canvas_rect, r.position + Vector2(0.1, 0.1))
+		_check(gm.mouse_x == 0 and gm.mouse_y == 0, "mouse %s: top left is 0,0" % mode)
+		_mouse_motion(canvas_rect, r.end - Vector2(0.1, 0.1))
+		_check(gm.mouse_x == 319 and gm.mouse_y == 199, "mouse %s: bottom right is 319,199 (got %d,%d)" % [mode, gm.mouse_x, gm.mouse_y])
+		var px := r.size.x / 320.0
+		var good := 0
+		for x in range(320):
+			_mouse_motion(canvas_rect, r.position + Vector2((x + 0.5) * px, (x % 200 + 0.5) * px))
+			if gm.mouse_x == x and gm.mouse_y == x % 200:
+				good += 1
+		_check(good == 320, "mouse %s: each canvas column and row maps to its pixel (%d of 320)" % [mode, good])
+		# outside the image (an empty band, or a drag that left the control)
+		_mouse_motion(canvas_rect, r.position - Vector2(50, 50))
+		_check(gm.mouse_x == 0 and gm.mouse_y == 0, "mouse %s: a position before the image clamps to 0,0" % mode)
+		_mouse_motion(canvas_rect, r.end + Vector2(50, 50))
+		_check(gm.mouse_x == 319 and gm.mouse_y == 199, "mouse %s: a position after the image clamps to 319,199" % mode)
+
+	# buttons: the mask of the held buttons, press and release
+	var r: Rect2 = main.canvas_image_rect()
+	var at := r.position + Vector2(10.5, 20.5) * (r.size.x / 320.0)
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_LEFT, true, MOUSE_BUTTON_MASK_LEFT)
+	_check(gm.mouse_buttons == 1 and gm.mouse_x == 10 and gm.mouse_y == 20, "mouse: left press sets bit 0 and the position")
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_RIGHT, true, MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT)
+	_check(gm.mouse_buttons == 3, "mouse: left and right held is 3")
+	_mouse_motion(canvas_rect, at, MOUSE_BUTTON_MASK_MIDDLE)
+	_check(gm.mouse_buttons == 4, "mouse: middle held in a drag is 4")
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_XBUTTON1, true, MOUSE_BUTTON_MASK_MB_XBUTTON1)
+	_check(gm.mouse_buttons == 0, "mouse: an extra button is not a game button")
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_LEFT, true, MOUSE_BUTTON_MASK_LEFT)
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_LEFT, false, 0)
+	_check(gm.mouse_buttons == 0, "mouse: release clears the buttons")
+
+	# the cart reads the state: register W each frame, and 'm gm
+	gm.stop()
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_LEFT, true, MOUSE_BUTTON_MASK_LEFT)
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_WHEEL_UP, true, MOUSE_BUTTON_MASK_LEFT)
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_WHEEL_UP, true, MOUSE_BUTTON_MASK_LEFT)
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_WHEEL_UP, false, MOUSE_BUTTON_MASK_LEFT)
+	_check(gm.mouse_wheel == 2, "mouse: two wheel up steps are +2 (release is no step)")
+	gm.force_frames(1)
+	var w: int = main.vm._gr("W")
+	_check((w & 0x3FF) == 10 and ((w >> 10) & 0x3FF) == 20 and ((w >> 20) & 0x3F) == 2 and ((w >> 26) & 0x3F) == 1,
+		"mouse: register W has x, y, wheel and buttons after a frame (got $%x)" % w)
+	gm.force_frames(1)
+	w = main.vm._gr("W")
+	_check(((w >> 20) & 0x3F) == 0 and ((w >> 26) & 0x3F) == 1, "mouse: the wheel is per frame, the held button stays")
+	_mouse_button(canvas_rect, at, MOUSE_BUTTON_WHEEL_DOWN, true, 0)
+	gm.force_frames(1)
+	w = main.vm._gr("W")
+	_check(((w >> 20) & 0x3F) == 0x3F and ((w >> 26) & 0x3F) == 0, "mouse: wheel down is -1 in 6 bits")
+	for i in range(100):
+		_mouse_button(canvas_rect, at, MOUSE_BUTTON_WHEEL_UP, true, 0)
+	_check(gm.mouse_wheel == 31, "mouse: the wheel sum stays in the 6-bit range")
+	gm.force_frames(1)
+	var depth: int = main.vm.ds.size()
+	main.vm.dput("m".unicode_at(0))
+	gm._gm()
+	var my: int = main.vm.dpop()
+	var mx: int = main.vm.dpop()
+	_check(mx == 10 and my == 20 and main.vm.ds.size() == depth, "mouse: 'm gm pushes x y (got %d %d)" % [mx, my])
+	gm.start()
 	main._set_play_fullscreen(false)
 	await _frames(3)
 
