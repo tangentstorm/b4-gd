@@ -11,6 +11,7 @@ extends Control
 @onready var code_tab: Control = %Code
 @onready var code_status: RichTextLabel = %CodeStatus
 @onready var fullscreen_btn: Button = %FullscreenBtn
+@onready var code_btn: Button = %CodeBtn
 @onready var title_label: Label = %Title
 @onready var hint_label: Label = %Hint
 @onready var code_edit: TextEdit = %CodeEdit
@@ -36,6 +37,15 @@ var proof_frames_left: int = 0
 var _tex: ImageTexture
 var _cart_path: String = ""
 var _play_fullscreen: bool = false
+## Play mode only: the code editor + Run are shown next to the large canvas.
+## The value is kept when play mode goes off, so the next play mode starts the same.
+var _show_code: bool = false
+## True while %Right shows only the Code tab, without the tab bar (play mode + show-code).
+var _code_only: bool = false
+## The tab that was open before %Right went to code-only. It comes back after.
+var _edit_tab: int = 0
+## True while _apply_play_layout changes the tab. Then the tab change moves no focus.
+var _layout_tab_change: bool = false
 ## True after we successfully asked the browser for Fullscreen API (web only).
 var _js_fs_requested: bool = false
 ## First part of the status line: "loaded <path>", "run buffer" or "asm error ...".
@@ -92,6 +102,8 @@ func _ready() -> void:
 
 	if fullscreen_btn and not proof_mode:
 		fullscreen_btn.pressed.connect(_toggle_play_fullscreen)
+	if code_btn and not proof_mode:
+		code_btn.pressed.connect(_toggle_show_code)
 	if run_btn and not proof_mode:
 		run_btn.pressed.connect(_reboot_from_buffer)
 	# Code editor unused in headless proof (no need to focus / type).
@@ -207,7 +219,7 @@ func _update_status() -> void:
 
 ## The Code tab opens with the caret in the buffer, so no extra click is necessary.
 func _on_tab_changed(tab: int) -> void:
-	if proof_mode or code_edit == null:
+	if proof_mode or code_edit == null or _layout_tab_change:
 		return
 	if right_panel.get_tab_control(tab) == code_tab:
 		code_edit.grab_focus()
@@ -319,6 +331,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			_toggle_play_fullscreen()
 			get_viewport().set_input_as_handled()
+		elif k == KEY_C and _play_fullscreen:
+			# Play mode only. Don't steal C while typing in the code buffer.
+			if _code_editor_focused():
+				return
+			_toggle_show_code()
+			get_viewport().set_input_as_handled()
 		elif k == KEY_ESCAPE and _play_fullscreen:
 			_set_play_fullscreen(false)
 			get_viewport().set_input_as_handled()
@@ -326,19 +344,58 @@ func _unhandled_input(event: InputEvent) -> void:
 func _toggle_play_fullscreen() -> void:
 	_set_play_fullscreen(not _play_fullscreen)
 
+func _toggle_show_code() -> void:
+	_set_show_code(not _show_code)
+
+## Show-code toggle (play mode): show the Code tab (Run, editor, status) next to
+## the canvas, without the tab bar. Palette / sprites / map stay hidden.
+## Outside play mode the flag has no effect.
+func _set_show_code(on: bool) -> void:
+	_show_code = on
+	_apply_play_layout()
+	if not _play_fullscreen or proof_mode or code_edit == null:
+		return
+	if on:
+		# Caret in the buffer, so no extra click is necessary.
+		code_edit.grab_focus()
+	elif _code_editor_focused():
+		# Give the keys (F, C, Esc) back to the play screen.
+		get_viewport().gui_release_focus()
+
+## Set the visibility of the right column and its parts from the two flags.
+func _apply_play_layout() -> void:
+	var code_on := _play_fullscreen and _show_code
+	if right_panel:
+		right_panel.visible = not _play_fullscreen or code_on
+		if code_on != _code_only:
+			_code_only = code_on
+			# Code-only: the Code tab is open and there is no tab bar, so there
+			# is no way to the palette / sprites / map tabs.
+			_layout_tab_change = true
+			if code_on:
+				_edit_tab = right_panel.current_tab
+				right_panel.current_tab = right_panel.get_tab_idx_from_control(code_tab)
+			else:
+				right_panel.current_tab = _edit_tab
+			_layout_tab_change = false
+			right_panel.tabs_visible = not code_on
+	if fullscreen_btn:
+		fullscreen_btn.text = "[Exit FS]" if _play_fullscreen else "[Fullscreen]"
+	if code_btn:
+		code_btn.visible = _play_fullscreen
+		code_btn.text = "[Hide code]" if code_on else "[Show code]"
+	if title_label:
+		if _play_fullscreen:
+			title_label.text = "b4-gd Giraffe — PLAY · Esc/F exit fullscreen · C code · F5 run buffer"
+		else:
+			title_label.text = "b4-gd Giraffe — arrows/WASD · F fullscreen · F5 run buffer"
+
 ## Playable fullscreen: hide editor sidebar so 320×200 canvas scales up (nearest).
+## The show-code toggle brings back only the code editor (see _set_show_code).
 ## On web, also toggle the browser Fullscreen API on the Godot canvas.
 func _set_play_fullscreen(on: bool, touch_js: bool = true) -> void:
 	_play_fullscreen = on
-	if right_panel:
-		right_panel.visible = not on
-	if fullscreen_btn:
-		fullscreen_btn.text = "[Exit FS]" if on else "[Fullscreen]"
-	if title_label:
-		if on:
-			title_label.text = "b4-gd Giraffe — PLAY · Esc/F exit fullscreen · F5 run buffer"
-		else:
-			title_label.text = "b4-gd Giraffe — arrows/WASD · F fullscreen · F5 run buffer"
+	_apply_play_layout()
 
 	if proof_mode or screenshot_mode:
 		return
