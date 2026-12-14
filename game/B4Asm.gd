@@ -64,8 +64,7 @@ static func _is_named_op(vm: B4VM, tok: String) -> bool:
 		return true
 	if _is_reg_op(tok):
 		return true
-	var op = B4VM.Op.get(tok.to_upper(), -1)
-	return op != -1
+	return B4VM.named_op(tok) != -1
 
 static func _run_named(vm: B4VM, tok: String) -> void:
 	if vm._custom_names.has(tok):

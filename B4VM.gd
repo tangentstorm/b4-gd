@@ -22,15 +22,17 @@ var _dis_cache: Dictionary = {} ## opcode byte -> op name, for step()
 const REGS = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
 const RAM_SIZE = 65536
 
+## The op bytes follow the b4 opcode table (doc/opcodes.org in the b4 repo).
+## rv, wv, vb and vi are not in that table: they are Godot ops for the carts,
+## so they have bytes in the private range ($C2..$F4).
 enum Op {
 	EX = 0x7F,
-	AD, SB, ML, DV, MD, SH,
-	AN, OR, XR, NT, EQ, LT,
-	DU, SW, OV, ZP, DC, CD,
-	RV, WV, LB, LI,
-	JM, HP, H0, CL, RT, NX,
-	VB = 0xC0, VI, # VI=0xC1; bytes 0xC0/0xC1 also mean c0/c1 (JS)
-	DB = 0xFE, HL
+	AD, SB, ML, DV, MD, SH, AN, OR,  # $80
+	XR, NT, EQ, LT, DU, SW, OV, ZP,  # $88
+	DC, CD, RB, RI, WB, WI, LB, LI,  # $90
+	RS, LS, JM, HP, H0, CL, RT, NX,  # $98
+	RV = 0xC2, WV, VB, VI,
+	IO = 0xFD, DB, HL
 }
 
 # Extra named constants matching JS (for assembler / carts)
@@ -41,7 +43,10 @@ const OP_N1 = 0xF7
 const OP_C4 = 0xF8
 const OP_GM = 0xA0
 const OP_TM = 0xBE  # terminal device (TermGrid / uhw_vt)
-const OP_LS = 0x9C  # load signed byte (immeiate)
+const OP_LS = Op.LS # load signed byte (immediate)
+
+## Text from the "io" op "e" (emit). The host prints it and clears it.
+var ob := ""
 
 var opk = Op.keys()
 var opv = Op.values()
@@ -51,6 +56,7 @@ func clear():
 	cs.clear()
 	ram.clear()
 	ram.resize(RAM_SIZE)
+	ob = ""
 	ip = 0x100
 	vw = 4
 	st = 1
@@ -136,6 +142,16 @@ func _i8(a) -> int:
 
 func _hop(): _go(ip + _i8(ip + 1))
 func _rb(): dput(ram[dpop()])
+func _rs(): dput(_i8(dpop()))
+func _io():
+	# ( x c -- ) c is the command. 'e' adds character x to the output buffer.
+	var c = dpop_char()
+	match c:
+		"e":
+			var x = dpop() & 0xFF
+			if x < 32: x = 32
+			ob += String.chr(x)
+		_: printerr("io: unknown command '", c, "'")
 func _ri(): dput(geti(dpop()))
 func _wi():
 	var a = dpop()
@@ -180,13 +196,20 @@ func asm_tok(s: String) -> int:
 			"@": return 0x20 + ri
 			"!": return 0x40 + ri
 			"+": return 0x60 + ri
-	var op = Op.get(s.to_upper(), -1)
+	var op = named_op(s)
 	if op != -1:
 		return op
 	# hex byte
 	if s.is_valid_hex_number():
 		return s.hex_to_int() & 0xFF
 	return -1
+
+## The byte of an op in the Op table, or -1. Op names are lower case:
+## "dc" is an op, but "DC" is the hex byte $DC.
+static func named_op(s: String) -> int:
+	if s != s.to_lower():
+		return -1
+	return Op.get(s.to_upper(), -1)
 
 func run_op(s: String) -> bool:
 	match s:
@@ -226,6 +249,12 @@ func run_op(s: String) -> bool:
 		"zp": dpop()
 		"dc": cput(dpop())
 		"cd": dput(cpop())
+		"rb": _rb()
+		"ri": _ri()
+		"rs": _rs()
+		"wb": _wb()
+		"wi": _wi()
+		"io": _io()
 		"wv": _wb() if vw == 1 else _wi()
 		"rv": _rb() if vw == 1 else _ri()
 		"vb": vw = 1
@@ -303,7 +332,6 @@ func dis(n: int) -> String:
 		return "c4"
 	if op == OP_LS:
 		return "ls"
-	# OP_C0 overlaps VB
 	if op == OP_C0:
 		return "c0"
 	if op > 256:
