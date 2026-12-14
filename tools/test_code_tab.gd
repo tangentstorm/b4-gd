@@ -75,8 +75,63 @@ func _test_asm_warnings() -> void:
 	vm.free()
 
 
+## Rule: a cart loads the same with LF, CRLF and CR line ends.
+func _test_line_ends() -> void:
+	var CartScript = load("res://game/Cart.gd")
+	var f := FileAccess.open("res://carts/giraffe.b4", FileAccess.READ)
+	var lf: String = f.get_as_text().replace("\r\n", "\n")
+	var ref := _load_cart_text(CartScript, lf)
+	var used := 0
+	for i in range(B4SpriteStore.SPRITE_COUNT):
+		for b in ref.sprites.get_sprite_data(i):
+			if b != 0:
+				used += 1
+				break
+	_check(used >= 5 and not ref.map.is_empty() and not ref.code.is_empty(),
+		"line ends: the LF giraffe cart has code, a map and many sprites (%d)" % used)
+	_check(ref.err.is_empty() and ref.u != 0 and ref.r != 0, "line ends: the LF cart assembles (U and R set)")
+	var variants := {
+		"CRLF": lf.replace("\n", "\r\n"),
+		"CR": lf.replace("\n", "\r"),
+		"mixed": lf.replace("\n\n", "\r\n\r\n"),
+		"blank lines with spaces": lf.replace("\n\n", "\n  \t\n"),
+	}
+	for name in variants:
+		var got := _load_cart_text(CartScript, variants[name])
+		# the code text keeps the spaces of a blank line; only the line ends change
+		_check((got.code == ref.code or name == "blank lines with spaces") and not got.code.contains("\r"),
+			"line ends %s: same code text, no CR" % name)
+		_check(got.sprites.sprites == ref.sprites.sprites, "line ends %s: same sprites" % name)
+		_check(got.map == ref.map, "line ends %s: same map" % name)
+		_check(got.pal == ref.pal, "line ends %s: same palette" % name)
+		_check(got.err == ref.err and got.u == ref.u and got.r == ref.r, "line ends %s: same assembly (U=%d R=%d)" % [name, got.u, got.r])
+	# the importers and the assembler, called directly with CRLF / CR text
+	var st := B4SpriteStore.new()
+	st.import_all_hex("0102\r\n0304\r\n\r\n0506\r\r\r0708")
+	_check(st.get_sprite_data(0)[0] == 1 and st.get_sprite_data(0)[B4SpriteStore.SPRITE_W + 1] == 4
+		and st.get_sprite_data(1)[1] == 6 and st.get_sprite_data(2)[0] == 7,
+		"line ends: import_all_hex splits sprite blocks at CRLF and CR blank lines")
+	var vm = B4VMScript.new()
+	_check(B4AsmScript.run(vm, "1 # one\r2 # two\r\nbogus-word") != "" and B4AsmScript.error_line() == 3,
+		"line ends: the assembler counts CR and CRLF lines (error line %d)" % B4AsmScript.error_line())
+
+
+func _load_cart_text(CartScript, text: String) -> Dictionary:
+	var cart = CartScript.new()
+	cart.parse(text)
+	var sprites := B4SpriteStore.new()
+	var map_store := B4MapStore.new()
+	var palette := B4Palette.new()
+	cart.apply_assets(sprites, map_store, palette)
+	var vm = B4VMScript.new()
+	var err: String = B4AsmScript.run(vm, cart.code_text)
+	return {"code": cart.code_text, "sprites": sprites, "map": map_store.export_hex(), "pal": palette.export_hex(),
+		"err": err, "u": vm._gr("U"), "r": vm._gr("R")}
+
+
 func _run() -> void:
 	_test_asm_warnings()
+	_test_line_ends()
 
 	root.size = Vector2i(VIEW)
 	var main = MainScene.instantiate()

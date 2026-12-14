@@ -53,9 +53,19 @@ func export_all_hex() -> String:
 	return "\n\n".join(parts)
 
 func import_all_hex(text: String) -> void:
-	var blocks := text.strip_edges().split("\n\n")
-	for i in range(mini(blocks.size(), SPRITE_COUNT)):
-		import_sprite_hex(i, blocks[i])
+	# A sprite block is a run of lines that are not blank. The line end can be
+	# LF, CRLF or CR, and a "blank" line can have spaces.
+	var index := 0
+	var block: PackedStringArray = PackedStringArray()
+	for raw in (B4Cart.normalize_newlines(text) + "\n").split("\n"):
+		var line := raw.strip_edges()
+		if not line.is_empty():
+			block.append(line)
+		elif not block.is_empty():
+			if index < SPRITE_COUNT:
+				import_sprite_hex(index, "\n".join(block))
+			index += 1
+			block = PackedStringArray()
 
 func fill_sprite(si: int, color_index: int) -> void:
 	var off := clampi(si, 0, SPRITE_COUNT - 1) * SPRITE_SIZE

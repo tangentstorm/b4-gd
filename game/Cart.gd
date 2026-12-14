@@ -22,7 +22,13 @@ static func load_file(path: String) -> B4Cart:
 	cart.parse(f.get_as_text())
 	return cart
 
+## Text with LF line ends only. A cart can come from an editor or a checkout
+## that writes CRLF (or CR); all code that splits lines expects LF.
+static func normalize_newlines(text: String) -> String:
+	return text.replace("\r\n", "\n").replace("\r", "\n")
+
 func parse(text: String) -> void:
+	text = normalize_newlines(text)
 	code_text = ""; gfx_text = ""; map_text = ""; pal_text = ""
 	var section := ""
 	var buf: PackedStringArray = PackedStringArray()

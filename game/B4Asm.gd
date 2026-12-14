@@ -45,7 +45,8 @@ static func run(vm: B4VM, source: String) -> String:
 	_warnings = PackedStringArray()
 	_line_no = 0
 	var state := 0 # 0=IMM 1=ASM
-	for raw_line in source.split("\n"):
+	# LF, CRLF and CR all end a line (see B4Cart.normalize_newlines).
+	for raw_line in source.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
 		_line_no += 1
 		var line := raw_line
 		var hash_i := line.find("#")
