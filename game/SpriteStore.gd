@@ -14,6 +14,10 @@ func _init() -> void:
 	sprites.resize(SPRITE_COUNT * SPRITE_SIZE)
 	sprites.fill(0)
 
+## All pixels back to 0 (as a new store).
+func clear() -> void:
+	sprites.fill(0)
+
 func get_sprite_data(index: int) -> PackedByteArray:
 	var off := clampi(index, 0, SPRITE_COUNT - 1) * SPRITE_SIZE
 	return sprites.slice(off, off + SPRITE_SIZE)

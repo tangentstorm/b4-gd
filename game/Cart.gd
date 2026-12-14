@@ -13,6 +13,22 @@ var gfx_text: String = ""
 var map_text: String = ""
 var pal_text: String = ""
 
+const EXT := ".b4"
+
+## Names (no directory, no extension) of the .b4 carts in `dir`, sorted.
+static func list_names(dir: String) -> PackedStringArray:
+	var names: PackedStringArray = PackedStringArray()
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(EXT) and f.length() > EXT.length():
+			names.append(f.trim_suffix(EXT))
+	names.sort()
+	return names
+
+## File name that a cart is saved or downloaded as: "giraffe" -> "giraffe.b4".
+static func file_name(cart_name: String) -> String:
+	var n := cart_name.strip_edges().validate_filename()
+	return (n if not n.is_empty() else "cart") + EXT
+
 static func load_file(path: String) -> B4Cart:
 	var cart := B4Cart.new()
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -58,6 +74,15 @@ func apply_assets(sprites: B4SpriteStore, map_store: B4MapStore, palette: B4Pale
 		map_store.import_hex(map_text)
 	if not pal_text.is_empty():
 		palette.import_hex(pal_text)
+
+## Make the stores equal to this cart: a section that the cart does not have
+## gives an empty (default) store. Use this to switch carts. apply_assets alone
+## would keep the sprites, map rows and colors of the previous cart.
+func replace_assets(sprites: B4SpriteStore, map_store: B4MapStore, palette: B4Palette) -> void:
+	sprites.clear()
+	map_store.clear()
+	palette.reset()
+	apply_assets(sprites, map_store, palette)
 
 func serialize(sprites: B4SpriteStore, map_store: B4MapStore, palette: B4Palette, code: String = "") -> String:
 	var parts: PackedStringArray = PackedStringArray()

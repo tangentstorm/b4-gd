@@ -16,6 +16,9 @@ extends Control
 @onready var hint_label: Label = %Hint
 @onready var code_edit: TextEdit = %CodeEdit
 @onready var run_btn: Button = %RunBtn
+@onready var cart_row: Control = %CartRow
+@onready var cart_pick: OptionButton = %CartPick
+@onready var save_btn: Button = %SaveBtn
 
 ## Design size of this scene. The layout and the fonts are made for it.
 const DESIGN_SIZE := Vector2i(960, 640)
@@ -36,6 +39,17 @@ var screenshot_mode: bool = false
 var proof_frames_left: int = 0
 var _tex: ImageTexture
 var _cart_path: String = ""
+## Name of the cart in the editor ("giraffe" for res://carts/giraffe.b4).
+var _cart_name: String = ""
+## Names in the cart picker, in the order of its items.
+var _cart_names: PackedStringArray = PackedStringArray()
+## Cart name -> .b4 text of a cart that the user left with the picker.
+## It is memory only: it keeps the edits while the user looks at another cart.
+## A page reload gives the packed carts again. Save .b4 makes the real file.
+var _session_carts: Dictionary = {}
+var _save_dialog: FileDialog
+## Last file that Save .b4 wrote or offered ("" = none). For the status line and tests.
+var last_saved: String = ""
 var _play_fullscreen: bool = false
 ## Play mode only: the code editor + Run are shown next to the large canvas.
 ## The value is kept when play mode goes off, so the next play mode starts the same.
@@ -60,6 +74,9 @@ const STATUS_WARNINGS := 20
 const CART_PATH := "res://carts/giraffe.b4"
 const PROOF_PNG := "/workspace/b4-godot-dig/giraffe-frame.png"
 const HELLO_CART := "res://carts/hello.b4"
+const CARTS_DIR := "res://carts"
+## Carts of the export. Used when the directory list of the pack is empty.
+const PACKED_CARTS: Array[String] = ["giraffe", "hello"]
 
 func _ready() -> void:
 	# The project viewport is 1280x720 for the TermGrid scenes. This scene is
@@ -68,12 +85,12 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	proof_mode = "proof" in args or (auto_proof and DisplayServer.get_name() == "headless")
 	screenshot_mode = "screenshot" in args
-	_cart_path = CART_PATH
+	_cart_name = CART_PATH.get_file().get_basename()
 	for a in args:
 		if a.begins_with("cart="):
-			var name := a.substr(5)
-			_cart_path = "res://carts/%s.b4" % name
+			_cart_name = a.substr(5)
 			break
+	_cart_path = _cart_file(_cart_name)
 
 	vm = B4VM.new()
 	canvas = B4Canvas.new()
@@ -111,6 +128,12 @@ func _ready() -> void:
 		code_edit.editable = false
 	right_panel.tab_changed.connect(_on_tab_changed)
 
+	_fill_cart_picker()
+	if cart_pick and not proof_mode:
+		cart_pick.item_selected.connect(_on_cart_picked)
+	if save_btn and not proof_mode:
+		save_btn.pressed.connect(_on_save_pressed)
+
 	_load_and_boot(_cart_path)
 
 	if proof_mode:
@@ -134,9 +157,93 @@ func _ready() -> void:
 		_refresh_canvas()
 		call_deferred("_capture_window")
 
+func _cart_file(cart_name: String) -> String:
+	return "%s/%s%s" % [CARTS_DIR, cart_name, B4Cart.EXT]
+
+## Fill the picker with the carts of res://carts and select the current cart.
+func _fill_cart_picker() -> void:
+	_cart_names = B4Cart.list_names(CARTS_DIR)
+	if _cart_names.is_empty():
+		for n in PACKED_CARTS:
+			if FileAccess.file_exists(_cart_file(n)):
+				_cart_names.append(n)
+	if not _cart_names.has(_cart_name):
+		# cart=name user arg with a name that is not in the list.
+		_cart_names.append(_cart_name)
+	if cart_pick == null:
+		return
+	cart_pick.clear()
+	for n in _cart_names:
+		cart_pick.add_item(n)
+	cart_pick.select(_cart_names.find(_cart_name))
+
+func _on_cart_picked(idx: int) -> void:
+	# Give the arrow keys back to the game.
+	cart_pick.release_focus()
+	if idx >= 0 and idx < _cart_names.size():
+		switch_cart(_cart_names[idx])
+
+## Switch to another cart: its __code__ goes into the editor, and its gfx / map /
+## palette replace the live stores. The cart that the user leaves is kept in
+## memory (buffer + live assets), so its edits are there when the user comes back.
+func switch_cart(cart_name: String) -> void:
+	if cart_name == _cart_name:
+		return
+	if not _session_carts.has(cart_name) and not FileAccess.file_exists(_cart_file(cart_name)):
+		# Stay on the current cart: the editor, the stores and the VM do not change.
+		status_label.text = "cart not found: %s" % _cart_file(cart_name)
+		print(status_label.text)
+		if cart_pick:
+			cart_pick.select(_cart_names.find(_cart_name))
+		return
+	if cart != null:
+		# Keep a session copy only when the cart is not the same as its file.
+		var now := cart_text()
+		if now != _packed_text(_cart_name):
+			_session_carts[_cart_name] = now
+		else:
+			_session_carts.erase(_cart_name)
+	_cart_name = cart_name
+	_cart_path = _cart_file(cart_name)
+	if cart_pick:
+		cart_pick.select(_cart_names.find(cart_name))
+	_load_and_boot(_cart_path)
+
+## The .b4 text that cart_text() gives for the cart file with no edits ("" = no file).
+func _packed_text(cart_name: String) -> String:
+	var path := _cart_file(cart_name)
+	if not FileAccess.file_exists(path):
+		return ""
+	var c := B4Cart.load_file(path)
+	var s := B4SpriteStore.new()
+	var m := B4MapStore.new()
+	var p := B4Palette.new()
+	c.apply_assets(s, m, p)
+	return c.serialize(s, m, p)
+
+## The cart as .b4 text: the code buffer + the live sprite / map / palette stores.
+func cart_text() -> String:
+	var out := B4Cart.new()
+	out.code_text = code_edit.text if code_edit else (cart.code_text if cart else "")
+	return out.serialize(sprites, map_store, palette)
+
 func _load_and_boot(path: String) -> void:
-	cart = B4Cart.load_file(path)
-	cart.apply_assets(sprites, map_store, palette)
+	var source := path
+	vm.clear()
+	gm.stop()
+	if _session_carts.has(_cart_name):
+		cart = B4Cart.new()
+		cart.parse(_session_carts[_cart_name])
+		source = "%s (edits of this session)" % _cart_name
+	elif not FileAccess.file_exists(path):
+		# Keep the editor as it is. Nothing runs.
+		status_label.text = "cart not found: %s" % path
+		print(status_label.text)
+		_refresh_canvas()
+		return
+	else:
+		cart = B4Cart.load_file(path)
+	cart.replace_assets(sprites, map_store, palette)
 	sprite_ed.queue_redraw()
 	map_ed.queue_redraw()
 	pal_ed.queue_redraw()
@@ -144,7 +251,7 @@ func _load_and_boot(path: String) -> void:
 	if code_edit:
 		code_edit.text = cart.code_text
 	# Assemble + boot Forth (:I / :U / :R then 'p gm)
-	_run_cart_code("loaded %s" % path)
+	_run_cart_code("loaded %s" % source)
 
 ## Re-assemble from the in-memory TextEdit buffer (not disk). Keeps live gfx/map/palette.
 func _reboot_from_buffer() -> void:
@@ -223,6 +330,53 @@ func _on_tab_changed(tab: int) -> void:
 		return
 	if right_panel.get_tab_control(tab) == code_tab:
 		code_edit.grab_focus()
+
+func _on_save_pressed() -> void:
+	save_btn.release_focus()
+	save_cart()
+
+## Save .b4: the code buffer + live gfx / map / palette as one .b4 file.
+## Web: the browser downloads the file. The page has no disk cart, so the
+## packed cart does not change. Native: a file dialog, then a write to disk.
+func save_cart() -> void:
+	var file_name := B4Cart.file_name(_cart_name)
+	if OS.has_feature("web"):
+		var data := cart_text().to_utf8_buffer()
+		JavaScriptBridge.download_buffer(data, file_name, "text/plain")
+		last_saved = file_name
+		status_label.text = "download %s (%d bytes) | a browser download: the packed cart does not change" % [
+			file_name, data.size()
+		]
+		print(status_label.text)
+		return
+	if _save_dialog == null:
+		_save_dialog = FileDialog.new()
+		_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+		_save_dialog.filters = PackedStringArray(["*.b4 ; b4 cart"])
+		_save_dialog.title = "Save cart as .b4"
+		_save_dialog.file_selected.connect(save_cart_to)
+		add_child(_save_dialog)
+	_save_dialog.current_file = file_name
+	_save_dialog.popup_centered_ratio(0.7)
+
+## Write the cart text to a file (native). Returns OK or the file error.
+func save_cart_to(path: String) -> Error:
+	if not path.ends_with(B4Cart.EXT):
+		path += B4Cart.EXT
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		var err := FileAccess.get_open_error()
+		status_label.text = "save error: cannot write %s (%s)" % [path, error_string(err)]
+		print(status_label.text)
+		return err
+	var text := cart_text()
+	f.store_string(text)
+	f.close()
+	last_saved = path
+	status_label.text = "saved %s (%d bytes)" % [path, text.to_utf8_buffer().size()]
+	print(status_label.text)
+	return OK
 
 func _code_editor_focused() -> bool:
 	if code_edit == null:
@@ -379,6 +533,9 @@ func _apply_play_layout() -> void:
 				right_panel.current_tab = _edit_tab
 			_layout_tab_change = false
 			right_panel.tabs_visible = not code_on
+	# Cart picker + Save are edit tools: play mode keeps the canvas large.
+	if cart_row:
+		cart_row.visible = not _play_fullscreen
 	if fullscreen_btn:
 		fullscreen_btn.text = "[Exit FS]" if _play_fullscreen else "[Fullscreen]"
 	if code_btn:

@@ -10,6 +10,10 @@ func _init() -> void:
 	colors.resize(SIZE)
 	_fill_default()
 
+## All 256 colors back to the default palette (as a new store).
+func reset() -> void:
+	_fill_default()
+
 func _fill_default() -> void:
 	var p8 := [
 		0xFF000000, 0xFF1D2B53, 0xFF7E2553, 0xFF008751,

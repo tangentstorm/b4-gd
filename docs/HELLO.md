@@ -84,7 +84,7 @@ b4-gd/
 - No full b4i/BIOS dictionary — cart assembler is a subset.
 - No CodeMirror REPL / snippets.
 - Editors: pencil only (no box/line/circle/fill).
-- No cart save UI yet (`B4Cart.serialize` exists).
+- Cart save UI: **Save .b4** (see `CARTS.md`).
 - No gamepad → `Q`.
 - Core opcode *bytes* still follow b4-gd enum (RV/WV); **gm=0xA0** + Forth contract match web.
 - DISPLAY window capture flaky under llvmpipe; `--proof` canvas PNG is authoritative.
