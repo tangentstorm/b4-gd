@@ -82,6 +82,8 @@ func _ready() -> void:
 	map_ed.setup(map_store, sprites, palette)
 	pal_ed.setup(palette)
 	pal_ed.color_selected.connect(_on_color_selected)
+	canvas_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	canvas_rect.gui_input.connect(_on_canvas_gui_input)
 	sprite_ed.sprite_changed.connect(func(): map_ed.queue_redraw())
 	# The map brush is the sprite that is selected in the Sprites tab.
 	sprite_ed.sprite_selected.connect(map_ed.set_brush)
@@ -244,7 +246,25 @@ func _on_color_selected(idx: int) -> void:
 	sprite_ed.current_color = idx
 	sprite_ed.queue_redraw()
 
+## True while a text control has the keyboard focus (the user types text).
+## Then the keys are text, not game input.
+func _typing_text() -> bool:
+	var fo := get_viewport().gui_get_focus_owner()
+	return fo != null and fo.is_visible_in_tree() and (fo is TextEdit or fo is LineEdit)
+
+## A click on the play canvas gives the keys back to the game.
+func _on_canvas_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		var fo := get_viewport().gui_get_focus_owner()
+		if fo != null:
+			fo.release_focus()
+
 func _update_keys() -> void:
+	# Input.is_key_pressed() is global: it does not know that a TextEdit used
+	# the key. So the game gets neutral keys while the user types.
+	gm.set_key_bits(0 if _typing_text() else _poll_key_bits())
+
+func _poll_key_bits() -> int:
 	var bits := 0
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
 		bits |= 1
@@ -254,7 +274,7 @@ func _update_keys() -> void:
 		bits |= 4
 	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
 		bits |= 8
-	gm.set_key_bits(bits)
+	return bits
 
 func _unhandled_input(event: InputEvent) -> void:
 	if proof_mode:

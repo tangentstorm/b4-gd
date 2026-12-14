@@ -229,6 +229,7 @@ func _run() -> void:
 	_check(right.visible and _on_screen(code_edit), "fullscreen off: Code tab is back")
 
 	await _test_editors(main, right)
+	await _test_keys(main, right)
 
 	main.queue_free()
 	await _frames(2)
@@ -327,6 +328,84 @@ func _test_editors(main, right: TabContainer) -> void:
 	_check(main.map_store.get_cell(5, 3) == 2, "a new pick changes the brush")
 	map_ed.set_brush(9999)
 	_check(map_ed.brush == 255, "brush is clamped to the sprite count")
+
+
+func _key(code: Key, pressed: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+
+
+## Rule: keys are game input only while the user does not type text.
+func _test_keys(main, right: TabContainer) -> void:
+	var code_edit: TextEdit = main.get_node("%CodeEdit")
+	var canvas_rect: Control = main.get_node("%CanvasRect")
+	right.current_tab = TABS.find("Code")
+	await _frames(3)
+	_check(code_edit.has_focus() and main._typing_text(), "keys: Code tab open means the user types text")
+	var cases := {KEY_A: 1, KEY_LEFT: 1, KEY_D: 2, KEY_RIGHT: 2, KEY_W: 4, KEY_UP: 4, KEY_Z: 4, KEY_X: 4, KEY_S: 8, KEY_DOWN: 8}
+	var quiet := 0
+	var polled := 0
+	for k in cases:
+		_key(k, true)
+		await _frames(2)
+		if main.gm.key_bits == 0:
+			quiet += 1
+		if main._poll_key_bits() == cases[k]:
+			polled += 1
+		_key(k, false)
+		await _frames(2)
+	_check(polled == cases.size(), "keys: the test does press the keys (%d of %d polled)" % [polled, cases.size()])
+	_check(quiet == cases.size(), "keys: no game input while the code editor has focus (%d of %d)" % [quiet, cases.size()])
+	_check(main.gm.animating, "keys: the animation loop still runs while the user types")
+
+	# a click on the play canvas gives the keys back to the game
+	_click_signal(canvas_rect)
+	await _frames(2)
+	_check(not code_edit.has_focus() and not main._typing_text(), "keys: a click on the canvas takes the focus from the editor")
+	var live := 0
+	for k in cases:
+		_key(k, true)
+		await _frames(2)
+		if main.gm.key_bits == cases[k]:
+			live += 1
+		_key(k, false)
+		await _frames(2)
+	_check(live == cases.size(), "keys: game input works when the editor has no focus (%d of %d)" % [live, cases.size()])
+	_check(main.gm.key_bits == 0, "keys: released keys are neutral")
+
+	# other tabs have no text control: keys are game input there
+	code_edit.grab_focus()
+	right.current_tab = TABS.find("Map")
+	await _frames(3)
+	_key(KEY_A, true)
+	await _frames(2)
+	_check(not main._typing_text() and main.gm.key_bits == 1, "keys: game input works on the Map tab (the editor is hidden)")
+	_key(KEY_A, false)
+	await _frames(2)
+
+	# play fullscreen hides the editor: keys are game input
+	right.current_tab = TABS.find("Code")
+	await _frames(3)
+	_check(main._typing_text(), "keys: back on the Code tab the user types again")
+	main._set_play_fullscreen(true)
+	await _frames(3)
+	_key(KEY_D, true)
+	await _frames(2)
+	_check(not main._typing_text() and main.gm.key_bits == 2, "keys: game input works in play fullscreen")
+	_key(KEY_D, false)
+	main._set_play_fullscreen(false)
+	await _frames(3)
+
+
+func _click_signal(c: Control) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = c.size / 2
+	c.gui_input.emit(ev)
 
 
 func load_giraffe_code() -> String:
