@@ -82,13 +82,21 @@ func is_mem_query(cmd:String)->bool:
 	return true
 
 func run(vm:B4VM):
-	# "/g": run until the program halts or reaches "db"
+	# "/g": run until the program halts or reaches "db".
+	# The step limit (vm.max_steps) stops a program that does not end.
+	# Then the program is not complete: say so, and set vm.guard_hit as
+	# B4VM.imrun does. The next "/g" continues from the same ip.
 	vm.st = 1
 	vm.dbg = 0
+	vm.guard_hit = false
 	var guard = 0
 	while vm.st and not vm.dbg and guard < vm.max_steps:
-		if not vm.step(): break
+		if not vm.step(): return
 		guard += 1
+	if vm.st and not vm.dbg:
+		vm.guard_hit = true
+		print("!! /g stopped at the step limit (", guard, " steps), ip: ",
+			'%X' % vm.ip, ". The program is not complete. /g continues.")
 
 func _init():
 	var get_cmds = make_input_stream()

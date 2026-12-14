@@ -1,0 +1,4 @@
+# /g on a short program: no step-limit message.
+:100 li 03 00 00 00 dc nx 00 lb 07 hl
+/g ?c ?d
+/q
