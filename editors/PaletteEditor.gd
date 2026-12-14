@@ -12,6 +12,10 @@ func setup(p_pal: B4Palette) -> void:
 	palette = p_pal
 	queue_redraw()
 
+## Size of all that _draw() paints.
+func content_size() -> Vector2:
+	return Vector2(16 * sw, 16 * sw + 20)
+
 func _draw() -> void:
 	if palette == null:
 		return

@@ -6,15 +6,26 @@ signal map_changed
 var map_store: B4MapStore
 var sprites: B4SpriteStore
 var palette: B4Palette
+## Sprite that a left click puts in a cell. Main sets it from the sprite
+## that is selected in the Sprites tab.
 var brush: int = 2
 var cell: int = 8
 var view_w: int = 20
 var view_h: int = 12
+const LINE_H := 18
 
 func setup(p_map: B4MapStore, p_spr: B4SpriteStore, p_pal: B4Palette) -> void:
 	map_store = p_map
 	sprites = p_spr
 	palette = p_pal
+	queue_redraw()
+
+## Size of all that _draw() paints.
+func content_size() -> Vector2:
+	return Vector2(view_w * cell, view_h * cell + 2 * LINE_H + 4)
+
+func set_brush(si: int) -> void:
+	brush = clampi(si, 0, B4SpriteStore.SPRITE_COUNT - 1)
 	queue_redraw()
 
 func _draw() -> void:
@@ -36,7 +47,8 @@ func _draw() -> void:
 						break
 				draw_rect(r, col, true)
 			draw_rect(r, Color(0.25, 0.25, 0.25), false, 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(4, view_h * cell + 16), "map brush sprite=%d (click)" % brush, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+	draw_string(ThemeDB.fallback_font, Vector2(4, view_h * cell + 16), "brush sprite=%d  click: put, right: clear" % brush, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+	draw_string(ThemeDB.fallback_font, Vector2(4, view_h * cell + 16 + LINE_H), "brush = sprite picked in Sprites tab", HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 
 func _gui_input(event: InputEvent) -> void:
 	if map_store == null:

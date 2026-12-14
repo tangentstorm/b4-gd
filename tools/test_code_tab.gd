@@ -228,11 +228,105 @@ func _run() -> void:
 	await _frames(2)
 	_check(right.visible and _on_screen(code_edit), "fullscreen off: Code tab is back")
 
+	await _test_editors(main, right)
+
 	main.queue_free()
 	await _frames(2)
 	print("checks: %d  failed: %d" % [_checks, _fail])
 	print("proof: %s" % ("PASS" if _fail == 0 else "FAIL"))
 	quit(0 if _fail == 0 else 1)
+
+
+func _click(c: Control, pos: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	ev.position = pos
+	c._gui_input(ev)
+
+
+## Rules for the pencil editors: all that an editor draws is inside the editor
+## (so it is on screen), each sheet sprite can be picked, and the map brush is
+## the picked sprite.
+func _test_editors(main, right: TabContainer) -> void:
+	var sprite_ed = main.get_node("%SpriteEditor")
+	var map_ed = main.get_node("%MapEditor")
+	var pal_ed = main.get_node("%PaletteEditor")
+	var eds := {"Palette": pal_ed, "Sprites": sprite_ed, "Map": map_ed}
+	for i in range(right.get_tab_count()):
+		var name: String = right.get_tab_title(i)
+		if not eds.has(name):
+			continue
+		right.current_tab = i
+		await _frames(3)
+		var ed: Control = eds[name]
+		var cs: Vector2 = ed.content_size()
+		_check(_on_screen(ed) and cs.x <= ed.size.x and cs.y <= ed.size.y,
+			"tab %s: the drawn content %s fits in the editor %s" % [name, str(cs), str(ed.size)])
+
+	# --- Sprites tab: the sheet wraps, each sprite is inside and can be picked
+	right.current_tab = TABS.find("Sprites")
+	await _frames(3)
+	var bounds := Rect2(Vector2.ZERO, sprite_ed.size)
+	_check(sprite_ed.SHEET_COUNT > 0x10, "sheet has the ground tile $10 (count %d)" % sprite_ed.SHEET_COUNT)
+	_check(sprite_ed.sheet_cols() < sprite_ed.SHEET_COUNT and sprite_ed.sheet_rows() > 1,
+		"sheet wraps at this width (%d cols, %d rows)" % [sprite_ed.sheet_cols(), sprite_ed.sheet_rows()])
+	var inside := 0
+	var picked := 0
+	var seen := {}
+	for i in range(sprite_ed.SHEET_COUNT):
+		var r: Rect2 = sprite_ed.sheet_rect(i)
+		if bounds.encloses(r) and not r.intersects(sprite_ed.editor_rect()):
+			inside += 1
+		for pos in [r.position, r.get_center(), r.end - Vector2.ONE]:
+			sprite_ed.current_sprite = -1
+			_click(sprite_ed, pos)
+			if sprite_ed.current_sprite == i:
+				picked += 1
+		seen[r.position] = true
+	_check(inside == sprite_ed.SHEET_COUNT, "each sheet sprite is inside the editor (%d of %d)" % [inside, sprite_ed.SHEET_COUNT])
+	_check(seen.size() == sprite_ed.SHEET_COUNT, "sheet cells do not overlap")
+	_check(picked == 3 * sprite_ed.SHEET_COUNT, "a click on each sheet sprite selects it (%d of %d)" % [picked, 3 * sprite_ed.SHEET_COUNT])
+	_check(bounds.encloses(sprite_ed.editor_rect()), "pixel editor is inside the editor control")
+	# a click in the gap between two cells, or outside, selects nothing
+	sprite_ed.select_sprite(3)
+	_click(sprite_ed, sprite_ed.sheet_rect(0).end + Vector2(0.5, -4))
+	_click(sprite_ed, Vector2(-5, -5))
+	_check(sprite_ed.current_sprite == 3, "a click in a sheet gap or outside keeps the selection")
+	# the pencil still works at the moved position
+	sprite_ed.select_sprite(31)
+	sprite_ed.current_color = 9
+	var er: Rect2 = sprite_ed.editor_rect()
+	_click(sprite_ed, er.position + Vector2(15.5, 0.5) * sprite_ed.zoom)
+	_click(sprite_ed, er.end + Vector2(3, 3))
+	_check(main.sprites.get_pixel(31, 15, 0) == 9, "pencil paints the clicked pixel of the selected sprite")
+	var painted := 0
+	for k in range(256):
+		if main.sprites.sprites[31 * 256 + k] != 0:
+			painted += 1
+	_check(painted == 1, "a click outside the pixel editor paints nothing (painted %d)" % painted)
+	# a narrow editor wraps more; a wide one uses one row
+	_check(sprite_ed.sheet_cols() == sprite_ed.sheet_cols_for(sprite_ed.size.x), "sheet columns come from the editor width")
+	_check(sprite_ed.sheet_cols_for(100) == 2, "narrow editor (100 px): 2 columns")
+	_check(sprite_ed.sheet_cols_for(5) == 1 and sprite_ed.sheet_cols_for(0) == 1, "very narrow editor: 1 column")
+	_check(sprite_ed.sheet_cols_for(4000) == sprite_ed.SHEET_COUNT, "wide editor: one row")
+
+	# --- Map tab: the brush is the sprite picked in the Sprites tab ---------
+	_click(sprite_ed, sprite_ed.sheet_rect(0x10).get_center())
+	_check(map_ed.brush == 0x10, "map brush follows the picked sprite (got %d)" % map_ed.brush)
+	right.current_tab = TABS.find("Map")
+	await _frames(3)
+	var cell_pos: Vector2 = Vector2(5.5, 3.5) * map_ed.cell
+	main.map_store.set_cell(5, 3, 0)
+	_click(map_ed, cell_pos)
+	_check(main.map_store.get_cell(5, 3) == 0x10, "map click puts the ground tile $10 (got %d)" % main.map_store.get_cell(5, 3))
+	_click(map_ed, cell_pos, MOUSE_BUTTON_RIGHT)
+	_check(main.map_store.get_cell(5, 3) == 0, "map right click clears the cell")
+	sprite_ed.select_sprite(2)
+	_click(map_ed, cell_pos)
+	_check(main.map_store.get_cell(5, 3) == 2, "a new pick changes the brush")
+	map_ed.set_brush(9999)
+	_check(map_ed.brush == 255, "brush is clamped to the sprite count")
 
 
 func load_giraffe_code() -> String:

@@ -83,6 +83,9 @@ func _ready() -> void:
 	pal_ed.setup(palette)
 	pal_ed.color_selected.connect(_on_color_selected)
 	sprite_ed.sprite_changed.connect(func(): map_ed.queue_redraw())
+	# The map brush is the sprite that is selected in the Sprites tab.
+	sprite_ed.sprite_selected.connect(map_ed.set_brush)
+	map_ed.set_brush(sprite_ed.current_sprite)
 	map_ed.map_changed.connect(func(): pass)
 
 	if fullscreen_btn and not proof_mode:
