@@ -1,0 +1,5 @@
+# /g stops at "db" with no message. The next /g continues to "hl".
+:100 lb 01 db lb 02 hl
+/g ?d
+/g ?d
+/q

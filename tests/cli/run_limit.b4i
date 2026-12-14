@@ -1,0 +1,6 @@
+# /g must report when the step limit stops the program (PR #13 review).
+# The loop needs 100001 x 1 "nx" steps and more: over the limit of 100000.
+:100 li A1 86 01 00 dc nx 00 hl
+/g ?c
+/g ?c ?d
+/q
