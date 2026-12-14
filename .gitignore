@@ -1,2 +1,5 @@
 # Godot 4+ specific ignores
 .godot/
+
+# input file that tanco writes for the b4 test suite (./test gd in b4)
+/input.txt
