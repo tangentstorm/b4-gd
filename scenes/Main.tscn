@@ -46,6 +46,13 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "[Fullscreen]"
 
+[node name="CodeBtn" type="Button" parent="HBox/Left/TitleRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+tooltip_text = "Show or hide the code editor in play mode (C)"
+text = "[Show code]"
+
 [node name="CanvasRect" type="TextureRect" parent="HBox/Left"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(640, 400)
