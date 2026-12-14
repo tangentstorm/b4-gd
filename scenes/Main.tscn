@@ -1,0 +1,152 @@
+[gd_scene load_steps=5 format=3 uid="uid://b4gdhello01"]
+
+[ext_resource type="Script" path="res://scenes/Main.gd" id="1_main"]
+[ext_resource type="Script" path="res://editors/SpriteEditor.gd" id="2_spr"]
+[ext_resource type="Script" path="res://editors/MapEditor.gd" id="3_map"]
+[ext_resource type="Script" path="res://editors/PaletteEditor.gd" id="4_pal"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="HBox" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="Left" type="VBoxContainer" parent="HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="TitleRow" type="HBoxContainer" parent="HBox/Left"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="HBox/Left/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+text = "b4-gd Giraffe — arrows/WASD · F fullscreen · F5 run buffer"
+
+[node name="FullscreenBtn" type="Button" parent="HBox/Left/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "[Fullscreen]"
+
+[node name="CanvasRect" type="TextureRect" parent="HBox/Left"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(640, 400)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+stretch_mode = 5
+texture_filter = 1
+
+[node name="StatusLabel" type="Label" parent="HBox/Left"]
+unique_name_in_owner = true
+layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+text = "status"
+
+[node name="Hint" type="Label" parent="HBox/Left"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+autowrap_mode = 3
+text = "F / F11 fullscreen (Esc exit) · F5/Run = assemble buffer · care with ; before ^I 'p gm · no save-to-file"
+
+[node name="Right" type="TabContainer" parent="HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(312, 0)
+layout_mode = 2
+size_flags_vertical = 3
+current_tab = 0
+
+[node name="Palette" type="VBoxContainer" parent="HBox/Right"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PaletteEditor" type="Control" parent="HBox/Right/Palette"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 250)
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("4_pal")
+
+[node name="Sprites" type="VBoxContainer" parent="HBox/Right"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SpriteEditor" type="Control" parent="HBox/Right/Sprites"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 220)
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("2_spr")
+
+[node name="Map" type="VBoxContainer" parent="HBox/Right"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MapEditor" type="Control" parent="HBox/Right/Map"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 140)
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("3_map")
+
+[node name="Code" type="VBoxContainer" parent="HBox/Right"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CodeRow" type="HBoxContainer" parent="HBox/Right/Code"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RunBtn" type="Button" parent="HBox/Right/Code/CodeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Run (F5)"
+
+[node name="CodeHint" type="Label" parent="HBox/Right/Code/CodeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+text = "__code__ buffer, not disk"
+
+[node name="CodeEdit" type="TextEdit" parent="HBox/Right/Code"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 180)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 13
+wrap_mode = 0
+caret_blink = true
+placeholder_text = "__code__ buffer"
+
+[node name="CodeStatus" type="RichTextLabel" parent="HBox/Right/Code"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 104)
+layout_mode = 2
+focus_mode = 0
+bbcode_enabled = false
+text = "status"

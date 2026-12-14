@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="b4-gd"
-run/main_scene="res://scenes/HelloTerm.tscn"
+run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 

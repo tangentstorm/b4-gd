@@ -29,17 +29,20 @@ Smallest shippable terminal spike for rewriting mineswpr in b4.
 
 ```bash
 # GUI
-/workspace/tools/godot4 --path /workspace/wt-b4-term
+godot --path . res://scenes/HelloTerm.tscn
 
 # Headless proof (prints row text + exits 0 if buffers match)
-/workspace/tools/godot4 --path /workspace/wt-b4-term --headless -- --proof
+godot --headless --path . res://scenes/HelloTerm.tscn -- --proof
 ```
+
+The project main scene is `scenes/Main.tscn` (the giraffe editor, which is the
+web export). So name the hello-term scene on the command line.
 
 CLI smoke (must stay green):
 
 ```bash
 printf '%s\n' '/C' '1 2 ad' '?d' '/q' \
-  | /workspace/tools/godot4 --path /workspace/wt-b4-term --headless --script res://cli.gd
+  | godot --path . --headless --script res://cli.gd
 
 # op table and memory ops, then the cli rules
 godot --headless --path . --script res://tools/test_b4vm_ops.gd
