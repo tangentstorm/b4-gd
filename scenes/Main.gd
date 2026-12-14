@@ -162,7 +162,8 @@ func _cart_file(cart_name: String) -> String:
 
 ## Fill the picker with the carts of res://carts and select the current cart.
 func _fill_cart_picker() -> void:
-	_cart_names = B4Cart.list_names(CARTS_DIR)
+	# Only carts with __gfx__: the terminal carts (hello-term, mineswpr) are for other scenes.
+	_cart_names = B4Cart.list_names(CARTS_DIR, true)
 	if _cart_names.is_empty():
 		for n in PACKED_CARTS:
 			if FileAccess.file_exists(_cart_file(n)):
@@ -191,8 +192,7 @@ func switch_cart(cart_name: String) -> void:
 		return
 	if not _session_carts.has(cart_name) and not FileAccess.file_exists(_cart_file(cart_name)):
 		# Stay on the current cart: the editor, the stores and the VM do not change.
-		status_label.text = "cart not found: %s" % _cart_file(cart_name)
-		print(status_label.text)
+		_say("cart not found: %s" % _cart_file(cart_name))
 		if cart_pick:
 			cart_pick.select(_cart_names.find(_cart_name))
 		return
@@ -237,8 +237,7 @@ func _load_and_boot(path: String) -> void:
 		source = "%s (edits of this session)" % _cart_name
 	elif not FileAccess.file_exists(path):
 		# Keep the editor as it is. Nothing runs.
-		status_label.text = "cart not found: %s" % path
-		print(status_label.text)
+		_say("cart not found: %s" % path)
 		_refresh_canvas()
 		return
 	else:
@@ -312,6 +311,13 @@ func _code_status_text() -> String:
 			lines.append(".. and %d more" % (_asm_warnings.size() - STATUS_WARNINGS))
 	return "\n".join(lines)
 
+## Show a result that is not from the assembler (save, download, cart not found).
+## It is the head of both status lines until the next load or run.
+func _say(head: String) -> void:
+	_status_head = head
+	_update_status()
+	print(status_label.text)
+
 ## Write the short status (left column) and the full status (Code tab).
 ## The text is set only when it changes, so this is safe to call each frame.
 func _update_status() -> void:
@@ -344,10 +350,9 @@ func save_cart() -> void:
 		var data := cart_text().to_utf8_buffer()
 		JavaScriptBridge.download_buffer(data, file_name, "text/plain")
 		last_saved = file_name
-		status_label.text = "download %s (%d bytes) | a browser download: the packed cart does not change" % [
+		_say("download %s (%d bytes) | a browser download: the packed cart does not change" % [
 			file_name, data.size()
-		]
-		print(status_label.text)
+		])
 		return
 	if _save_dialog == null:
 		_save_dialog = FileDialog.new()
@@ -368,12 +373,10 @@ func save_cart_to(path: String) -> Error:
 	var err := B4Cart.write_text(path, text)
 	if err != OK:
 		# Do not name the file as saved: it can be empty or cut.
-		status_label.text = "save error: cannot write %s (%s)" % [path, error_string(err)]
-		print(status_label.text)
+		_say("save error: cannot write %s (%s)" % [path, error_string(err)])
 		return err
 	last_saved = path
-	status_label.text = "saved %s (%d bytes)" % [path, text.to_utf8_buffer().size()]
-	print(status_label.text)
+	_say("saved %s (%d bytes)" % [path, text.to_utf8_buffer().size()])
 	return OK
 
 func _code_editor_focused() -> bool:

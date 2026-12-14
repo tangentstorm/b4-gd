@@ -1,11 +1,11 @@
 # Cart picker and Save .b4
 
-The cart row is at the top left of the canvas area in edit mode: `Cart: [giraffe v] [Save .b4]`.
+The cart row is in the left column, between the title row and the canvas: `Cart: [giraffe v] [Save .b4]`.
 Play mode (F / F11) hides it.
 
 ## Cart picker
 
-- The list is all `*.b4` files in `res://carts` (`B4Cart.list_names`). The export has `giraffe` and `hello`.
+- The list is the `*.b4` files in `res://carts` that have a `__gfx__` section (`B4Cart.list_names(dir, true)`): `giraffe` and `hello`. The terminal carts (`hello-term`, `mineswpr-*`) have only `__code__` and belong to other scenes, so they are not in the list.
 - A pick loads the `__code__` of that cart into the code editor, replaces the live sprites / map / palette
   with those of the cart (`B4Cart.replace_assets`: nothing of the previous cart stays), and runs the cart.
 - The cart that you leave is kept in memory if it has edits (code buffer + live assets). When you pick it

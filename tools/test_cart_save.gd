@@ -83,9 +83,12 @@ func _rm_tmp() -> void:
 
 func _cart_rules() -> void:
 	# --- rule: both carts are in the project and in the export ---------------
-	var names := B4Cart.list_names(CARTS)
+	var all_names := B4Cart.list_names(CARTS)
+	_check(all_names.has("giraffe") and all_names.has("hello") and all_names.has("hello-term"),
+		"list_names: all .b4 files, with the terminal carts (%s)" % str(all_names))
+	var names := B4Cart.list_names(CARTS, true)
 	_check(names == PackedStringArray(["giraffe", "hello"]),
-		"list_names: carts are [giraffe, hello] (%s)" % str(names))
+		"list_names gfx_only: the editor carts are [giraffe, hello] (%s)" % str(names))
 	var preset := ConfigFile.new()
 	_check(preset.load("res://export_presets.cfg") == OK, "export_presets.cfg loads")
 	var exclude := str(preset.get_value("preset.0", "exclude_filter", "?"))
@@ -179,6 +182,9 @@ func _run() -> void:
 	_check(pick.get_item_text(pick.selected) == "giraffe", "picker: giraffe is selected at the start")
 	_check(_on_screen(pick) and _on_screen(save_btn) and save_btn.text == "Save .b4",
 		"edit mode: picker and [Save .b4] are on screen at 960x640")
+	for path in ["%Title", "%CanvasRect", "%StatusLabel", "%Hint", "%Right"]:
+		_check(_on_screen(main.get_node(path)), "edit mode: %s is on screen with the cart row" % path)
+	_check(main.get_node("%CanvasRect").size.y >= 400, "edit mode: the canvas keeps its 400px height")
 	_check(code_edit.text == giraffe.code_text and _live_equals(giraffe_src),
 		"start: giraffe code is in the editor and its assets are live")
 	if _shots_dir != "":

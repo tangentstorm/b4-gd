@@ -16,10 +16,14 @@ var pal_text: String = ""
 const EXT := ".b4"
 
 ## Names (no directory, no extension) of the .b4 carts in `dir`, sorted.
-static func list_names(dir: String) -> PackedStringArray:
+## With `gfx_only`, only the carts that have a __gfx__ section (the carts of the
+## sprite / map editor). A terminal cart (TermGrid) has only __code__.
+static func list_names(dir: String, gfx_only: bool = false) -> PackedStringArray:
 	var names: PackedStringArray = PackedStringArray()
 	for f in DirAccess.get_files_at(dir):
 		if f.ends_with(EXT) and f.length() > EXT.length():
+			if gfx_only and load_file(dir.path_join(f)).gfx_text.is_empty():
+				continue
 			names.append(f.trim_suffix(EXT))
 	names.sort()
 	return names

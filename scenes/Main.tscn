@@ -53,6 +53,27 @@ layout_mode = 2
 tooltip_text = "Show or hide the code editor in play mode (C)"
 text = "[Show code]"
 
+[node name="CartRow" type="HBoxContainer" parent="HBox/Left"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CartLabel" type="Label" parent="HBox/Left/CartRow"]
+layout_mode = 2
+text = "Cart:"
+
+[node name="CartPick" type="OptionButton" parent="HBox/Left/CartRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+tooltip_text = "Switch cart: load its code into the editor and its sprites / map / palette"
+
+[node name="SaveBtn" type="Button" parent="HBox/Left/CartRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Code buffer + live sprites / map / palette as one .b4 file"
+text = "Save .b4"
+
 [node name="CanvasRect" type="TextureRect" parent="HBox/Left"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(640, 400)
@@ -74,7 +95,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
 autowrap_mode = 3
-text = "F / F11 fullscreen (Esc exit) · F5/Run = assemble buffer · care with ; before ^I 'p gm · no save-to-file"
+text = "F / F11 fullscreen (Esc exit) · F5/Run = assemble buffer · care with ; before ^I 'p gm · Save .b4 = cart file (web: download)"
 
 [node name="Right" type="TabContainer" parent="HBox"]
 unique_name_in_owner = true
