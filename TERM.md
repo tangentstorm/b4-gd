@@ -38,8 +38,12 @@ Smallest shippable terminal spike for rewriting mineswpr in b4.
 CLI smoke (must stay green):
 
 ```bash
-printf '%s\n' '%C' '1 2 ad' '?d' '%q' \
+printf '%s\n' '/C' '1 2 ad' '?d' '/q' \
   | /workspace/tools/godot4 --path /workspace/wt-b4-term --headless --script res://cli.gd
+
+# op table and memory ops, then the cli rules
+godot --headless --path . --script res://tools/test_b4vm_ops.gd
+GODOT=godot sh tools/test_cli.sh
 ```
 
 ## Next: mineswpr in b4
