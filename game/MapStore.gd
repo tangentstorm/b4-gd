@@ -13,6 +13,10 @@ func _init() -> void:
 	map.resize(MAP_SIZE)
 	map.fill(0)
 
+## All cells back to 0 (as a new store).
+func clear() -> void:
+	map.fill(0)
+
 func set_cell(x: int, y: int, si: int) -> void:
 	if x < 0 or x >= MAP_W or y < 0 or y >= MAP_H: return
 	map[y * MAP_W + x] = si & 0xFF

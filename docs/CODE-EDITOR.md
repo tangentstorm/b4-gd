@@ -9,7 +9,7 @@
 Smallest useful `__code__` editor: a `TextEdit` on the **Code** tab of the right panel bound to an **in-memory** buffer seeded from `cart.code_text` on load.
 
 - **Run (F5)** or **[Run (F5)]** button: `vm.clear()` → `gm.stop()` → keep live gfx/map/palette stores → assemble/run the **buffer** (`cart.code_text = buffer; cart.run_code(vm)`).
-- Does **not** reload from disk and does **not** save to file (web = buffer-only).
+- Run does **not** reload from disk and does **not** save to file (web = buffer-only). **Save .b4** makes the file: see `CARTS.md`.
 - Pencil editors (palette / sprites / map) unchanged and stay authoritative for assets.
 - Status line shows `U/R/I/anim` on success, or `asm error (line N): …` on first assembler error (VM cleared again so it is not left half-booted).
 
@@ -51,7 +51,7 @@ It prints `ok:` / `FAIL:` lines, then `proof: PASS` or `proof: FAIL` (exit code 
 - **`;` ends IMM word definitions** in `B4Asm`. Breaking `;` before the boot tail `^I 'p gm` will fail assemble or skip `gm` start. UI hint reminds this.
 - While the `TextEdit` (or another text control) has the focus, the game gets neutral keys, so typed letters and arrow keys do not move the giraffe. The animation continues. A click on the play canvas, or a change to another tab, gives the keys back to the game.
 - Assembler **warnings** (e.g. `tm` on a VM with no terminal device) do not stop the run. An unknown token is a hard error, and the status line shows its line. `B4Asm.warnings()` returns them with their source line, and the Code tab status line shows them. Only hard `_err` / `push_error` paths stop the run.
-- No syntax highlight, REPL, multi-file, or download/save in v1.
+- No syntax highlight, REPL or multi-file in v1. Save / download and the cart picker came later: see `CARTS.md`.
 
 ## Files
 

@@ -32,9 +32,9 @@ This works under `https://b4vm.org/godot/` — **do not rewrite to absolute `/�
 
 ## Default cart
 
-- Built-in sole cart: `res://carts/giraffe.b4` (`Main.gd` `CART_PATH`)
-- Pack includes `giraffe.b4`; **`hello.b4` excluded** via export `exclude_filter`
-- No cart list/switcher UI (editors + F5 run-from-buffer remain)
+- Default cart: `res://carts/giraffe.b4` (`Main.gd` `CART_PATH`)
+- Pack includes **both** `giraffe.b4` and `hello.b4` (`include_filter="*.b4"`, no exclude)
+- Cart picker + **Save .b4** (browser download) are in the UI: see `CARTS.md`
 
 ## Threading / headers
 
@@ -84,7 +84,7 @@ Python’s `http.server` already serves `.wasm` as `application/wasm`.
 ### Smoke results (this box)
 
 - Static serve: **OK** — `index.html` / `.wasm` / `.pck` / `.js` 200 with correct MIME (`python3 -m http.server`)
-- Pack: **`giraffe.b4` present**, `hello.b4` absent
+- Pack: `giraffe.b4` and `hello.b4` present (that line was true for the Sep 2026 pack: `hello.b4` absent)
 - Config: **`GODOT_THREADS_ENABLED = false`** (single-threaded / no COOP-COEP)
 - Browser playtest (Chrome + WebGL2): **OK** (2026-09-14 baseline)
   - Console: `Godot Engine v4.7.2.stable` · `OpenGL ES 3.0 (WebGL 2.0)` · `single-threaded`

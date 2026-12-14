@@ -13,6 +13,53 @@ var gfx_text: String = ""
 var map_text: String = ""
 var pal_text: String = ""
 
+const EXT := ".b4"
+
+## Names (no directory, no extension) of the .b4 carts in `dir`, sorted.
+## With `gfx_only`, only the carts that have a __gfx__ section (the carts of the
+## sprite / map editor). A terminal cart (TermGrid) has only __code__.
+static func list_names(dir: String, gfx_only: bool = false) -> PackedStringArray:
+	var names: PackedStringArray = PackedStringArray()
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(EXT) and f.length() > EXT.length():
+			if gfx_only and load_file(dir.path_join(f)).gfx_text.is_empty():
+				continue
+			names.append(f.trim_suffix(EXT))
+	names.sort()
+	return names
+
+## File name that a cart is saved or downloaded as: "giraffe" -> "giraffe.b4".
+static func file_name(cart_name: String) -> String:
+	var n := cart_name.strip_edges().validate_filename()
+	return (n if not n.is_empty() else "cart") + EXT
+
+## Write `text` to `path` and make sure that all of it is in the file.
+## An open that is OK does not mean that the write is OK (disk full, quota).
+## So: check the result of the write and of the flush, then read the file back.
+## Returns OK only when the file has exactly `text`.
+static func write_text(path: String, text: String) -> Error:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	var data := text.to_utf8_buffer()
+	var stored := f.store_buffer(data)
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	if not stored:
+		return err if err != OK else ERR_FILE_CANT_WRITE
+	if err != OK:
+		return err
+	return verify_text(path, text)
+
+## OK only when the file at `path` has exactly `text` (no cut, not empty).
+static func verify_text(path: String, text: String) -> Error:
+	if not FileAccess.file_exists(path):
+		return ERR_FILE_CANT_WRITE
+	if FileAccess.get_file_as_bytes(path) != text.to_utf8_buffer():
+		return ERR_FILE_CANT_WRITE
+	return OK
+
 static func load_file(path: String) -> B4Cart:
 	var cart := B4Cart.new()
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -58,6 +105,15 @@ func apply_assets(sprites: B4SpriteStore, map_store: B4MapStore, palette: B4Pale
 		map_store.import_hex(map_text)
 	if not pal_text.is_empty():
 		palette.import_hex(pal_text)
+
+## Make the stores equal to this cart: a section that the cart does not have
+## gives an empty (default) store. Use this to switch carts. apply_assets alone
+## would keep the sprites, map rows and colors of the previous cart.
+func replace_assets(sprites: B4SpriteStore, map_store: B4MapStore, palette: B4Palette) -> void:
+	sprites.clear()
+	map_store.clear()
+	palette.reset()
+	apply_assets(sprites, map_store, palette)
 
 func serialize(sprites: B4SpriteStore, map_store: B4MapStore, palette: B4Palette, code: String = "") -> String:
 	var parts: PackedStringArray = PackedStringArray()

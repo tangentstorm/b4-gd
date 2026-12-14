@@ -16,7 +16,7 @@ export DISPLAY=:4
 - Default cart is `res://carts/giraffe.b4`.
 - Arrow keys / WASD: left / right / jump (`bL?` / `bR?` / `bU?`).
 - F5 reloads the current cart.
-- Override: pass user arg `cart=hello` or `cart=giraffe`.
+- Override: pass user arg `cart=hello` or `cart=giraffe`, or use the cart picker (see `CARTS.md`).
 
 ## Run (headless proof → PNG)
 
