@@ -51,7 +51,8 @@ It prints `ok:` / `FAIL:` lines, then `proof: PASS` or `proof: FAIL` (exit code 
 - **`;` ends IMM word definitions** in `B4Asm`. Breaking `;` before the boot tail `^I 'p gm` will fail assemble or skip `gm` start. UI hint reminds this.
 - While the `TextEdit` (or another text control) has the focus, the game gets neutral keys, so typed letters and arrow keys do not move the giraffe. The animation continues. A click on the play canvas, or a change to another tab, gives the keys back to the game.
 - Assembler **warnings** (e.g. `tm` on a VM with no terminal device) do not stop the run. An unknown token is a hard error, and the status line shows its line. `B4Asm.warnings()` returns them with their source line, and the Code tab status line shows them. Only hard `_err` / `push_error` paths stop the run.
-- No syntax highlight, REPL or multi-file in v1. Save / download and the cart picker came later: see `CARTS.md`.
+- No REPL or multi-file in v1. Save / download and the cart picker came later: see `CARTS.md`.
+- Syntax highlighting came later (b4-gd #11): `editors/B4Highlighter.gd` colors labels, macros, opcodes, registers, numbers, chars and comments. See `DRAW-TOOLS.md`.
 
 ## Files
 

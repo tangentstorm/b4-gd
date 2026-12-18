@@ -123,6 +123,9 @@ func _ready() -> void:
 		code_btn.pressed.connect(_toggle_show_code)
 	if run_btn and not proof_mode:
 		run_btn.pressed.connect(_reboot_from_buffer)
+	# b4 syntax highlighting for the __code__ buffer (b4-gd #11).
+	if code_edit:
+		code_edit.syntax_highlighter = B4Highlighter.new()
 	# Code editor unused in headless proof (no need to focus / type).
 	if code_edit and proof_mode:
 		code_edit.editable = false
