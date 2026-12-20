@@ -87,8 +87,14 @@ func _cart_rules() -> void:
 	_check(all_names.has("giraffe") and all_names.has("hello") and all_names.has("hello-term"),
 		"list_names: all .b4 files, with the terminal carts (%s)" % str(all_names))
 	var names := B4Cart.list_names(CARTS, true)
-	_check(names == PackedStringArray(["giraffe", "hello"]),
-		"list_names gfx_only: the editor carts are [giraffe, hello] (%s)" % str(names))
+	_check(names == PackedStringArray(["giraffe", "hello", "ld28"]),
+		"list_names gfx_only: the editor carts are [giraffe, hello, ld28] (%s)" % str(names))
+	# An empty __gfx__ section counts (ld28 draws only gm boxes); no section does not.
+	var g := B4Cart.new()
+	g.parse("__code__\nrt\n\n__gfx__\n\n__palette__\n666666\n")
+	_check(g.has_gfx and g.gfx_text.is_empty(), "has_gfx: an empty __gfx__ section counts")
+	g.parse("__code__\nrt\n")
+	_check(not g.has_gfx, "has_gfx: a parse with no __gfx__ section resets it")
 	var preset := ConfigFile.new()
 	_check(preset.load("res://export_presets.cfg") == OK, "export_presets.cfg loads")
 	var exclude := str(preset.get_value("preset.0", "exclude_filter", "?"))
@@ -178,7 +184,7 @@ func _run() -> void:
 	var items: Array = []
 	for i in range(pick.item_count):
 		items.append(pick.get_item_text(i))
-	_check(items == ["giraffe", "hello"], "picker: items are [giraffe, hello] (%s)" % str(items))
+	_check(items == ["giraffe", "hello", "ld28"], "picker: items are [giraffe, hello, ld28] (%s)" % str(items))
 	_check(pick.get_item_text(pick.selected) == "giraffe", "picker: giraffe is selected at the start")
 	_check(_on_screen(pick) and _on_screen(save_btn) and save_btn.text == "Save .b4",
 		"edit mode: picker and [Save .b4] are on screen at 960x640")
