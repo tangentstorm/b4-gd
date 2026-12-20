@@ -5,7 +5,7 @@ Play mode (F / F11) hides it.
 
 ## Cart picker
 
-- The list is the `*.b4` files in `res://carts` that have a `__gfx__` section (`B4Cart.list_names(dir, true)`): `giraffe` and `hello`. The terminal carts (`hello-term`, `mineswpr-*`) have only `__code__` and belong to other scenes, so they are not in the list.
+- The list is the `*.b4` files in `res://carts` that have a `__gfx__` section line, also an empty one (`B4Cart.list_names(dir, true)`, `B4Cart.has_gfx`): `giraffe`, `hello` and `ld28`. The terminal carts (`hello-term`, `mineswpr-*`) have only `__code__` and belong to other scenes, so they are not in the list.
 - A pick loads the `__code__` of that cart into the code editor, replaces the live sprites / map / palette
   with those of the cart (`B4Cart.replace_assets`: nothing of the previous cart stays), and runs the cart.
 - The cart that you leave is kept in memory if it has edits (code buffer + live assets). When you pick it
@@ -33,6 +33,7 @@ To use a saved cart: put the file in `carts/` of the project and export again. T
 ```
 godot --headless --path . --import
 godot --headless --path . --script res://tools/test_cart_save.gd
+godot --headless --path . --script res://tools/test_ld28.gd
 ```
 
 Headless, no network. Files go only to a new directory below the system temp directory.

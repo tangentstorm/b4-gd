@@ -1,33 +1,62 @@
-# ld28 — Ludum Dare 28 live map-editor (CoffeeScript+d3 → b4)
-# Grid 24×16, cell 10px (fits 320×200). Room bytes at $800.
-# Registers: A=hero cell index, B=paint tool (0..5)
+# ld28 - Ludum Dare 28 live map-editor (CoffeeScript+d3 -> b4), b4-gd #6
+# Grid 24x16, cell 10px. A tool bar is below the grid (fits 320x200).
+# Room bytes at $4000 (far above the code, which grows up from $100).
+# Registers: A=hero cell index, B=paint tool (0..5), C=mouse button last frame
 # Tools: 0 empty  1 wall  2 door  3 hero  4 baddie  5 gold
-# Host sets B from the toolbar; mouse paint + gravity run in :U.
+# Click a tool in the tool bar, then click or drag on the grid to paint.
+# The hero falls one cell every other frame until a wall or the floor stops it.
 
 __code__
-:rmbase li $800 rt ;
-:cell rmbase ad rt ;
-:gw lb 18 rt ;
-:gh lb 10 rt ;
-:cw lb 0A rt ;
-:tox gw md rt ;
-:toy gw dv rt ;
+# -- room ----------------------------------------------------------
+:rmbase li $4000 rt ;
+:cell rmbase ad rt ;                 # ( i -- addr )
+:gw lb 18 rt ;                       # grid width 24
+:gh lb 10 rt ;                       # grid height 16
+:cw lb 0A rt ;                       # cell size 10px
+:tox gw md rt ;                      # ( i -- x )
+:toy gw dv rt ;                      # ( i -- y )
 :clr c0 .w du li $180 lt .d du cell c0 sw wb c1 ad .o zp rt ;
-:get cell rb rt ;
-:into get c1 eq .i c0 .e n1 .t rt ;
-:move @A cell c0 sw wb !A @A cell lb 03 sw wb rt ;
-:nudge @A ad du into .i move .e zp .t rt ;
-:step @A toy c1 ad gh lt .i gw nudge .t rt ;
+:get cell rb rt ;                    # ( i -- tile )
+:into get c1 eq .i c0 .e n1 .t rt ;  # ( i -- f ) true if not a wall
+# -- hero ----------------------------------------------------------
+:hero? @A get lb 03 eq rt ;          # ( -- f ) hero still at cell A?
+:unhero hero? .i @A cell c0 sw wb .t rt ;
+:move unhero !A @A cell lb 03 sw wb rt ;     # ( i -- ) put hero at i
+:nudge @A ad du into .i move .e zp .t rt ;   # ( d -- )
+:step hero? .i @A toy c1 ad gh lt .i gw nudge .t .t rt ;
+# -- mouse ---------------------------------------------------------
 :mx @W li $3FF an rt ;
 :my @W ls F6 sh li $3FF an rt ;
-:mbtn @W li $4000000 an rt ;
+:mbtn @W li $4000000 an rt ;         # left button
 :mcell mx cw dv my cw dv du gh lt .i sw du gw lt .i sw gw ml ad .e zp zp n1 .t .e zp zp n1 .t rt ;
-:paint @B lb 03 eq .i move .e @B sw cell wb .t rt ;
+# -- tool bar ------------------------------------------------------
+:tby lb AA rt ;                      # tool bar top y (170)
+:tbw lb 14 rt ;                      # tool slot size 20px
+:tool-at                             # ( -- t ) tool under the mouse, or -1
+  my tby lt .i n1 rt .t
+  my tby tbw ad lt .i
+    mx tbw dv du lb 06 lt .i rt .t zp
+  .t n1 rt ;
+:pick tool-at du n1 eq .i zp .e !B .t rt ;
+# -- paint ---------------------------------------------------------
+:paint @B lb 03 eq .i move .e @B sw cell wb .t rt ;  # ( i -- )
 :color du c0 eq .i zp li $FF666666 rt .t du c1 eq .i zp li $FF999999 rt .t du c2 eq .i zp li $FF66CC99 rt .t du lb 03 eq .i zp li $FF99CCFF rt .t du c4 eq .i zp li $FFEE2244 rt .t zp li $FFFFCC44 rt ;
-:draw-cell du get color lb 'f gm du tox cw ml sw toy cw ml cw cw lb 'b gm rt ;
-:I clr c0 !A c1 !B rt ;
-:U mbtn .i mcell du n1 eq .i zp .e paint .t .t @T c1 an c0 eq .i step .t rt ;
-:R li $FF444444 lb 'f gm lb 'X gm c0 .w du li $180 lt .d du draw-cell c1 ad .o zp rt ;
+:draw-cell du get color lb 'f gm du tox cw ml sw toy cw ml cw c1 sb du lb 'b gm rt ;
+:draw-tool                           # ( t -- t ) white frame = tool in B
+  du @B eq .i li $FFFFFFFF lb 'f gm du tbw ml tby tbw tbw lb 'b gm .t
+  du color lb 'f gm du tbw ml c2 ad tby c2 ad lb 10 lb 10 lb 'b gm rt ;
+# -- game loop -----------------------------------------------------
+:I clr c0 !A c0 move c1 !B c0 !C rt ;
+:U
+  mbtn .i
+    mcell du n1 eq .i zp @C c0 eq .i pick .t .e paint .t
+  .t
+  mbtn !C
+  @T c1 an c0 eq .i step .t rt ;
+:R
+  li $FF444444 lb 'f gm lb 'X gm
+  c0 .w du li $180 lt .d du draw-cell c1 ad .o zp
+  c0 .w du lb 06 lt .d draw-tool c1 ad .o zp rt ;
 ^I
 'p gm
 

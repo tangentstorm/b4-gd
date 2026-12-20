@@ -12,17 +12,20 @@ var code_text: String = ""
 var gfx_text: String = ""
 var map_text: String = ""
 var pal_text: String = ""
+## True when the text has a __gfx__ section line, also when the section is empty.
+## A cart that draws only with gm boxes (ld28) has an empty __gfx__ section.
+var has_gfx: bool = false
 
 const EXT := ".b4"
 
 ## Names (no directory, no extension) of the .b4 carts in `dir`, sorted.
-## With `gfx_only`, only the carts that have a __gfx__ section (the carts of the
-## sprite / map editor). A terminal cart (TermGrid) has only __code__.
+## With `gfx_only`, only the carts that have a __gfx__ section, empty or not (the
+## carts of the gm canvas scene). A terminal cart (TermGrid) has only __code__.
 static func list_names(dir: String, gfx_only: bool = false) -> PackedStringArray:
 	var names: PackedStringArray = PackedStringArray()
 	for f in DirAccess.get_files_at(dir):
 		if f.ends_with(EXT) and f.length() > EXT.length():
-			if gfx_only and load_file(dir.path_join(f)).gfx_text.is_empty():
+			if gfx_only and not load_file(dir.path_join(f)).has_gfx:
 				continue
 			names.append(f.trim_suffix(EXT))
 	names.sort()
@@ -77,6 +80,7 @@ static func normalize_newlines(text: String) -> String:
 func parse(text: String) -> void:
 	text = normalize_newlines(text)
 	code_text = ""; gfx_text = ""; map_text = ""; pal_text = ""
+	has_gfx = false
 	var section := ""
 	var buf: PackedStringArray = PackedStringArray()
 	for raw in text.split("\n"):
@@ -85,6 +89,8 @@ func parse(text: String) -> void:
 		if t == SEC_CODE or t == SEC_GFX or t == SEC_MAP or t == SEC_PAL:
 			_flush(section, buf)
 			section = t
+			if t == SEC_GFX:
+				has_gfx = true
 			buf = PackedStringArray()
 			continue
 		buf.append(line)
